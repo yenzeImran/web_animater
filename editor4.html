@@ -1,0 +1,2314 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>MMA Combat &amp; Shooting Game Editor</title>
+    <script type="importmap">
+      {
+        "imports": {
+          "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js",
+          "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/",
+          "lil-gui": "https://cdn.jsdelivr.net/npm/lil-gui@0.19.2/dist/lil-gui.esm.min.js"
+        }
+      }
+    </script>
+    <style>
+      * { box-sizing: border-box; margin: 0; padding: 0; }
+      html, body { width: 100%; height: 100%; overflow: hidden; background: #121418;
+        font-family: system-ui, -apple-system, sans-serif; color: #e6e8ec; }
+      #scene { display: block; width: 100%; height: 100%; }
+      #crosshair { position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%);
+        width: 24px; height: 24px; pointer-events: none; z-index: 5; opacity: 0.85; transition: transform 0.08s; }
+      #crosshair::before, #crosshair::after { content: ''; position: absolute; background: #7ee787; }
+      #crosshair::before { left: 50%; top: 0; width: 2px; height: 24px; margin-left: -1px; }
+      #crosshair::after { top: 50%; left: 0; width: 24px; height: 2px; margin-top: -1px; }
+      #crosshair.hit::before, #crosshair.hit::after { background: #ff6b6b; }
+      #crosshair.fire { transform: translate(-50%, -50%) scale(1.3); }
+      #hud { position: fixed; top: 14px; left: 14px; width: 452px;
+        max-width: calc(100vw - 360px); max-height: calc(100vh - 28px);
+        overflow-y: auto; padding: 10px 14px; background: rgba(18, 20, 24, 0.88);
+        border: 1px solid rgba(255, 255, 255, 0.14); border-radius: 6px;
+        font-size: 13px; line-height: 1.45; z-index: 10; }
+      #status { color: #9aa2b1; font-size: 12px; margin-top: 2px; }
+      .toolbar { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+      .toolbar button { background: #1f242e; color: #e6e8ec; border: 1px solid rgba(255, 255, 255, 0.16);
+        border-radius: 4px; padding: 5px 9px; font-size: 12px; cursor: pointer; }
+      .toolbar button:hover { background: #2b3240; }
+      .toolbar button.primary { background: #2563eb; border-color: #3b82f6; color: #fff; }
+      .toolbar button.primary:hover { background: #1d4ed8; }
+      .toolbar button.accent { background: #059669; border-color: #10b981; color: #fff; }
+      .toolbar button.accent:hover { background: #047857; }
+      .toolbar button.danger { background: #b91c1c; border-color: #dc2626; color: #fff; }
+      .toolbar button.danger:hover { background: #991b1b; }
+      .section-box { margin-top: 10px; padding-top: 8px; border-top: 1px solid rgba(255, 255, 255, 0.1); }
+      .section-title { font-size: 12px; font-weight: 600; color: #cbd5e1; margin-bottom: 6px; }
+      .action-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px; }
+      .action-btn { background: #1c222d; color: #e2e8f0; border: 1px solid rgba(255, 255, 255, 0.14);
+        border-radius: 4px; padding: 5px 6px; font-size: 11px; cursor: pointer; text-align: center; }
+      .action-btn:hover { background: #283142; }
+      .action-btn.active { background: #2563eb; border-color: #60a5fa; color: #fff; font-weight: 600; }
+      .action-btn.phased::after { content: ' ⚡'; color: #fbbf24; font-size: 9px; }
+      .hand-preset-btn { background: #1a2634; color: #93c5fd; border: 1px solid rgba(96, 165, 250, 0.3);
+        border-radius: 4px; padding: 4px 6px; font-size: 11px; cursor: pointer; }
+      .hand-preset-btn:hover { background: #23364b; }
+      #model-list, #node-tree, #outfit-list { margin-top: 6px; max-height: 110px; overflow-y: auto; font-size: 11px; }
+      .list-row { display: flex; align-items: center; justify-content: space-between; gap: 6px;
+        padding: 4px 6px; margin-top: 3px; border-radius: 4px;
+        background: rgba(255, 255, 255, 0.04); border: 1px solid transparent; }
+      .list-row.active { border-color: #3b82f6; background: rgba(59, 130, 246, 0.16); }
+      .list-row span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; flex: 1; }
+      .list-row button { background: transparent; color: #fca5a5; border: 1px solid rgba(248, 113, 113, 0.35);
+        border-radius: 3px; padding: 2px 6px; font-size: 11px; cursor: pointer; }
+      .list-row button:hover { background: rgba(248, 113, 113, 0.18); }
+      .role-tag { color: #6ee7b7; font-size: 10px; margin-left: 4px; }
+      .assign-bar { display: flex; gap: 5px; margin-top: 6px; align-items: center; }
+      .assign-bar select, .assign-bar input[type="text"], .assign-bar input[type="number"] {
+        flex: 1; min-width: 0; background: #1a1f29; color: #e6e8ec;
+        border: 1px solid rgba(255, 255, 255, 0.18); border-radius: 4px; padding: 4px 6px; font-size: 11px; }
+      .assign-bar input[type="range"] { flex: 1; min-width: 0; accent-color: #3b82f6; }
+      .assign-bar button { background: #2563eb; color: #fff; border: none; border-radius: 4px;
+        padding: 4px 8px; font-size: 11px; cursor: pointer; white-space: nowrap; }
+      .assign-bar button:disabled { opacity: 0.4; cursor: not-allowed; }
+      .small-note { font-size: 11px; color: #94a3b8; margin-top: 4px; }
+      .timeline-readout { font-family: ui-monospace, monospace; font-size: 11px; color: #7ee787; }
+      .ammo-display { font-family: ui-monospace, monospace; font-size: 13px; color: #fbbf24; text-align: center; }
+    </style>
+  </head>
+  <body>
+    <canvas id="scene"></canvas>
+    <div id="crosshair"></div>
+    <div id="hud">
+      <div><strong>MMA Combat &amp; Shooting Game Editor</strong></div>
+      <div id="status">Initializing scene...</div>
+      <div class="toolbar">
+        <button id="btn-upload" class="primary">Upload .GLB(s)</button>
+        <button id="btn-clone-variant" class="accent">Clone Variant</button>
+        <button id="btn-export-anim-glb" class="accent">Export Animated .GLB</button>
+        <button id="btn-export-all-clips">Export All Actions</button>
+        <button id="btn-save-local">Save Scene</button>
+        <button id="btn-load-local">Load Saved</button>
+        <button id="btn-export-proj">Save .JSON</button>
+        <button id="btn-import-proj">Open .JSON</button>
+      </div>
+      <div class="section-box">
+        <div class="section-title">Game Actions <span class="small-note">(⚡ = phased multi-keyframe)</span></div>
+        <div class="action-grid" id="action-buttons">
+          <button class="action-btn active" data-action="bend">Bend</button>
+          <button class="action-btn" data-action="jump">Jump</button>
+          <button class="action-btn" data-action="run">Run</button>
+          <button class="action-btn" data-action="crouch_idle">Crouch</button>
+          <button class="action-btn" data-action="slide">Slide</button>
+          <button class="action-btn" data-action="dodge_roll">Dodge Roll</button>
+          <button class="action-btn" data-action="pick_up_gun">Pick Up Gun</button>
+          <button class="action-btn" data-action="hold_gun">Hold Gun</button>
+          <button class="action-btn" data-action="hold_pistol">Hold Pistol</button>
+          <button class="action-btn" data-action="hold_rifle">Hold Rifle</button>
+          <button class="action-btn" data-action="aim_gun">Aim Gun</button>
+          <button class="action-btn" data-action="shoot_gun">Shoot Gun</button>
+          <button class="action-btn" data-action="reload_gun">Reload Gun</button>
+          <button class="action-btn" data-action="press_trigger">Press Trigger</button>
+          <button class="action-btn" data-action="combat_guard">Guard Stance</button>
+          <button class="action-btn" data-action="block_guard">Block</button>
+          <button class="action-btn" data-action="jab">Jab</button>
+          <button class="action-btn" data-action="hook_punch">Hook Punch</button>
+          <button class="action-btn" data-action="uppercut">Uppercut</button>
+          <button class="action-btn" data-action="punch">Cross</button>
+          <button class="action-btn" data-action="kick">Kick</button>
+          <button class="action-btn" data-action="front_kick">Front Kick</button>
+          <button class="action-btn" data-action="roundhouse_kick">Roundhouse</button>
+          <button class="action-btn" data-action="knee_strike">Knee Strike</button>
+          <button class="action-btn" data-action="elbow_strike">Elbow Strike</button>
+          <button class="action-btn" data-action="fold_hand">Fold Hand</button>
+          <button class="action-btn" data-action="open">Open Hand</button>
+          <button class="action-btn" data-action="hold">Hold</button>
+          <button class="action-btn" data-action="death">Death</button>
+          <button class="action-btn" data-action="rest">Rest Pose</button>
+        </div>
+        <div class="section-title" style="margin-top:8px;">Hand State Presets</div>
+        <div class="action-grid">
+          <button class="hand-preset-btn" data-hand-preset="open">Preset: Open</button>
+          <button class="hand-preset-btn" data-hand-preset="hold">Preset: Hold</button>
+          <button class="hand-preset-btn" data-hand-preset="gun_grip">Preset: Gun Grip</button>
+          <button class="hand-preset-btn" data-hand-preset="combat_guard">Preset: Guard Fist</button>
+          <button class="hand-preset-btn" data-hand-preset="fold_hand">Preset: Fold Hand</button>
+          <button class="hand-preset-btn" data-hand-preset="punch">Preset: Punch</button>
+          <button class="hand-preset-btn" data-hand-preset="press_trigger">Preset: Trigger</button>
+          <button class="hand-preset-btn" data-hand-preset="open_hands">Preset: Open Arms</button>
+        </div>
+        <div class="assign-bar">
+          <button id="btn-save-action-pose" style="background:#059669">Save Current Bend to Action</button>
+          <button id="btn-reset-action-pose" style="background:#334155">Reset Action Bend</button>
+        </div>
+        <div class="small-note" id="role-readout">Edits are layered on top of phased animations — the animation keeps playing.</div>
+      </div>
+      <div class="section-box">
+        <div class="section-title">Timeline &amp; Playback</div>
+        <div class="assign-bar">
+          <button id="btn-play-pause" class="primary">▶ Play</button>
+          <button id="btn-step-back">◀ 1f</button>
+          <button id="btn-step-fwd">1f ▶</button>
+          <button id="btn-restart">↻ Restart</button>
+        </div>
+        <div class="assign-bar" style="margin-top:4px;">
+          <input id="timeline-slider" type="range" min="0" max="1" step="0.0005" value="0" />
+        </div>
+        <div class="small-note timeline-readout" id="timeline-readout">0.00s / 0.00s</div>
+      </div>
+      <div class="section-box">
+        <div class="section-title">Shooting Game Systems</div>
+        <div class="assign-bar">
+          <button id="btn-attach-weapon" class="accent">Attach Weapon</button>
+          <button id="btn-detach-weapon" style="background:#334155">Detach</button>
+          <input id="weapon-color" type="color" value="#2a2a2a" style="width:44px;flex:none;padding:2px;" />
+        </div>
+        <div class="assign-bar">
+          <button id="btn-fire" class="primary" style="flex:2;">🔥 Fire</button>
+          <button id="btn-reload">Reload</button>
+        </div>
+        <div class="assign-bar">
+          <select id="fire-mode">
+            <option value="single">Single</option>
+            <option value="burst">Burst (3)</option>
+            <option value="auto">Auto</option>
+          </select>
+          <button id="btn-aim-toggle" style="background:#0f766e">Aim Mode</button>
+        </div>
+        <div class="assign-bar">
+          <input id="ammo-readout" type="text" readonly value="30 / 30" class="ammo-display" />
+          <input id="recoil-slider" type="range" min="0" max="1" step="0.05" value="0.5" title="Recoil strength" />
+        </div>
+        <div class="assign-bar">
+          <button id="btn-spawn-target" class="accent">+ Target</button>
+          <button id="btn-clear-targets" style="background:#334155">Clear Targets</button>
+          <span class="small-note" id="hit-counter">Hits: 0</span>
+        </div>
+        <div class="small-note">Weapon attaches to rightHand bone. Fire spawns projectile, applies recoil, plays shoot_gun.</div>
+      </div>
+      <div class="section-box">
+        <div class="section-title">Map Bone / Group to Role</div>
+        <div class="assign-bar">
+          <select id="role-select"></select>
+          <button id="btn-assign-role">Map</button>
+          <button id="btn-clear-role" style="background:#334155">Clear</button>
+        </div>
+        <div class="assign-bar">
+          <select id="filter-kind">
+            <option value="bones">Bones Only</option>
+            <option value="all">All Nodes</option>
+          </select>
+          <input id="node-search" type="text" placeholder="Filter..." />
+        </div>
+        <div id="node-tree"></div>
+      </div>
+      <div class="section-box">
+        <div class="section-title">Loaded Models &amp; Variants</div>
+        <div id="model-list"></div>
+      </div>
+      <div class="section-box">
+        <div class="section-title">Viewport Background (Excluded from Export)</div>
+        <div class="assign-bar">
+          <select id="bg-preset">
+            <option value="dark">Dark Slate</option>
+            <option value="light">Studio Light</option>
+            <option value="mid">Neutral Gray</option>
+            <option value="checker">Checkerboard</option>
+            <option value="cobalt">Cobalt Blueprint</option>
+            <option value="custom">Custom</option>
+          </select>
+          <input id="bg-color" type="color" value="#14171d" style="width:44px;flex:none;padding:2px;" />
+          <button id="btn-toggle-grid" style="background:#334155">Grid: ON</button>
+        </div>
+      </div>
+      <div class="section-box">
+        <div class="section-title">Outfit / Material Meshes</div>
+        <div class="assign-bar">
+          <input id="outfit-color" type="color" value="#3b82f6" style="width:44px;flex:none;padding:2px;" />
+          <input id="outfit-tex-input" type="file" accept="image/*" hidden />
+          <button id="btn-outfit-tex" style="background:#0f766e">Texture</button>
+          <button id="btn-outfit-tint" style="background:#1d4ed8">Tint</button>
+        </div>
+        <div id="outfit-list"></div>
+      </div>
+      <input id="file-glb-input" type="file" accept=".glb,.gltf" multiple hidden />
+      <input id="file-proj-input" type="file" accept=".json,application/json" hidden />
+    </div>
+
+    <script type="module">
+      import * as THREE from 'three';
+      import { QuaternionKeyframeTrack, VectorKeyframeTrack } from 'three';
+      import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+      import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+      import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
+      import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
+      import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
+      import GUI from 'lil-gui';
+
+      const STORAGE_KEY = 'combat_shooter_editor_v3';
+
+      const DEFAULT_FINGER_AXIS = Object.freeze({
+        fingerAxis: 'x', fingerSign: 1,
+        joint1Weight: 0.7, joint2Weight: 1.0, joint3Weight: 0.9, joint4Weight: 0.65,
+      });
+
+      const DEFAULT_JOINT_BEND = Object.freeze({
+        hipOffsetX: 0, hipOffsetY: 0, hipOffsetZ: 0,
+        pelvisPitch: 0, pelvisYaw: 0,
+        spinePitch: 0, spineYaw: 0, spine1Pitch: 0, spine2Pitch: 0, spine2Yaw: 0,
+        neckPitch: 0, headPitch: 0,
+        leftThighPitch: 0, leftThighSpread: 0, leftThighYaw: 0, leftKneeBend: 0, leftAnklePitch: 0,
+        rightThighPitch: 0, rightThighSpread: 0, rightThighYaw: 0, rightKneeBend: 0, rightAnklePitch: 0,
+        leftShoulderPitch: 0, leftShoulderSpread: 0, leftShoulderYaw: 0,
+        leftArmPitch: 0, leftArmSpread: 0, leftElbowBend: 0, leftWristPitch: 0,
+        rightShoulderPitch: 0, rightShoulderSpread: 0, rightShoulderYaw: 0,
+        rightArmPitch: 0, rightArmSpread: 0, rightElbowBend: 0, rightWristPitch: 0,
+        lThumbCurl: 0, lIndexCurl: 0, lMiddleCurl: 0, lRingCurl: 0, lPinkyCurl: 0,
+        rThumbCurl: 0, rIndexCurl: 0, rMiddleCurl: 0, rRingCurl: 0, rPinkyCurl: 0,
+      });
+
+      const HAND_STATE_PRESETS = Object.freeze({
+        open: { lThumbCurl: -0.25, lIndexCurl: -0.25, lMiddleCurl: -0.25, lRingCurl: -0.25, lPinkyCurl: -0.25,
+                rThumbCurl: -0.25, rIndexCurl: -0.25, rMiddleCurl: -0.25, rRingCurl: -0.25, rPinkyCurl: -0.25 },
+        open_hands: { leftArmPitch: -0.25, leftArmSpread: 0.45, leftElbowBend: -0.2,
+                      rightArmPitch: -0.25, rightArmSpread: -0.45, rightElbowBend: -0.2,
+                      lThumbCurl: -0.25, lIndexCurl: -0.25, lMiddleCurl: -0.25, lRingCurl: -0.25, lPinkyCurl: -0.25,
+                      rThumbCurl: -0.25, rIndexCurl: -0.25, rMiddleCurl: -0.25, rRingCurl: -0.25, rPinkyCurl: -0.25 },
+        hold: { lThumbCurl: 0.55, lIndexCurl: 0.72, lMiddleCurl: 0.78, lRingCurl: 0.84, lPinkyCurl: 0.9,
+                rThumbCurl: 0.55, rIndexCurl: 0.72, rMiddleCurl: 0.78, rRingCurl: 0.84, rPinkyCurl: 0.9 },
+        fold_hand: { spinePitch: 0.06, spine2Pitch: 0.08,
+                     leftArmPitch: -0.45, leftArmSpread: 0.55, leftElbowBend: -1.45, leftWristPitch: 0.15,
+                     rightArmPitch: -0.45, rightArmSpread: -0.55, rightElbowBend: -1.45, rightWristPitch: 0.15,
+                     lThumbCurl: 0.85, lIndexCurl: 1.05, lMiddleCurl: 1.1, lRingCurl: 1.15, lPinkyCurl: 1.2,
+                     rThumbCurl: 0.85, rIndexCurl: 1.05, rMiddleCurl: 1.1, rRingCurl: 1.15, rPinkyCurl: 1.2 },
+        punch: { spineYaw: -0.18, spine2Pitch: -0.08, spine2Yaw: -0.26,
+                 rightShoulderPitch: -0.28, rightShoulderSpread: -0.14, rightShoulderYaw: -0.22,
+                 rightArmPitch: -1.45, rightArmSpread: -0.15, rightElbowBend: -0.15, rightWristPitch: 0.0,
+                 leftShoulderPitch: 0.12, leftShoulderSpread: 0.1,
+                 leftArmPitch: -0.75, leftArmSpread: 0.25, leftElbowBend: -1.2,
+                 rThumbCurl: 1.0, rIndexCurl: 1.2, rMiddleCurl: 1.25, rRingCurl: 1.3, rPinkyCurl: 1.35,
+                 lThumbCurl: 1.0, lIndexCurl: 1.2, lMiddleCurl: 1.25, lRingCurl: 1.3, lPinkyCurl: 1.35 },
+        press_trigger: { spinePitch: 0.05, spine2Pitch: 0.05,
+                         rightArmPitch: -1.35, rightArmSpread: -0.12, rightElbowBend: -0.45, rightWristPitch: -0.12,
+                         leftArmPitch: -1.15, leftArmSpread: 0.25, leftElbowBend: -0.85,
+                         rIndexCurl: 0.95, rMiddleCurl: 0.85, rRingCurl: 0.9, rPinkyCurl: 0.95, rThumbCurl: 0.65,
+                         lThumbCurl: 0.55, lIndexCurl: 0.72, lMiddleCurl: 0.78, lRingCurl: 0.84, lPinkyCurl: 0.9 },
+        gun_grip: { rightArmPitch: -1.28, rightArmSpread: -0.14, rightElbowBend: -0.52, rightWristPitch: -0.08,
+                    leftArmPitch: -1.18, leftArmSpread: 0.28, leftElbowBend: -0.92, leftWristPitch: 0.05,
+                    rThumbCurl: 0.72, rIndexCurl: 0.35, rMiddleCurl: 0.88, rRingCurl: 0.95, rPinkyCurl: 1.0,
+                    lThumbCurl: 0.68, lIndexCurl: 0.85, lMiddleCurl: 0.92, lRingCurl: 0.96, lPinkyCurl: 1.0 },
+        combat_guard: { spinePitch: 0.14, spine2Yaw: -0.18,
+                        leftArmPitch: -0.95, leftArmSpread: 0.32, leftElbowBend: -1.38, leftWristPitch: 0.1,
+                        rightArmPitch: -0.78, rightArmSpread: -0.26, rightElbowBend: -1.45, rightWristPitch: 0.1,
+                        lThumbCurl: 0.95, lIndexCurl: 1.15, lMiddleCurl: 1.2, lRingCurl: 1.22, lPinkyCurl: 1.25,
+                        rThumbCurl: 0.95, rIndexCurl: 1.15, rMiddleCurl: 1.2, rRingCurl: 1.22, rPinkyCurl: 1.25 },
+      });
+
+      const DEFAULT_ACTION_PRESETS = Object.freeze({
+        bend: { ...DEFAULT_JOINT_BEND, hipOffsetY: -0.18, hipOffsetZ: 0.05,
+                pelvisPitch: 0.28, spinePitch: 0.35, spine1Pitch: 0.25, spine2Pitch: 0.2, headPitch: -0.22,
+                leftThighPitch: -0.55, leftThighSpread: 0.12, leftKneeBend: 0.85,
+                rightThighPitch: -0.55, rightThighSpread: -0.12, rightKneeBend: 0.85,
+                leftArmPitch: -0.35, leftElbowBend: -0.55,
+                rightArmPitch: -0.35, rightElbowBend: -0.55 },
+        fold_hand: { ...DEFAULT_JOINT_BEND, ...HAND_STATE_PRESETS.fold_hand },
+        punch: { ...DEFAULT_JOINT_BEND, ...HAND_STATE_PRESETS.punch },
+        open: { ...DEFAULT_JOINT_BEND, ...HAND_STATE_PRESETS.open_hands },
+        hold: { ...DEFAULT_JOINT_BEND, ...HAND_STATE_PRESETS.hold, rightArmPitch: -0.95, rightElbowBend: -0.65 },
+        press_trigger: { ...DEFAULT_JOINT_BEND, ...HAND_STATE_PRESETS.press_trigger },
+        run: { ...DEFAULT_JOINT_BEND, hipOffsetY: 0.03, spinePitch: 0.12, spine2Pitch: 0.08, headPitch: -0.06,
+               leftThighPitch: -0.65, leftKneeBend: 0.9, rightThighPitch: 0.55, rightKneeBend: 0.35,
+               leftArmPitch: 0.55, leftElbowBend: -0.75, rightArmPitch: -0.6, rightElbowBend: -0.75,
+               ...HAND_STATE_PRESETS.hold },
+        pick_up_gun: { ...DEFAULT_JOINT_BEND, ...HAND_STATE_PRESETS.hold,
+                       hipOffsetY: -0.22, hipOffsetZ: 0.08, spinePitch: 0.42, spine2Pitch: 0.3, headPitch: -0.25,
+                       leftThighPitch: -0.65, leftThighSpread: 0.14, leftKneeBend: 1.0,
+                       rightThighPitch: -0.45, rightThighSpread: -0.14, rightKneeBend: 0.75,
+                       rightArmPitch: -1.15, rightArmSpread: -0.15, rightElbowBend: -0.35, rightWristPitch: -0.25,
+                       rIndexCurl: 0.45,
+                       leftArmPitch: -0.35, leftArmSpread: 0.35, leftElbowBend: -0.6 },
+        hold_gun: { ...DEFAULT_JOINT_BEND, ...HAND_STATE_PRESETS.gun_grip,
+                    spinePitch: 0.06, spine2Yaw: -0.14,
+                    leftThighPitch: -0.18, leftThighSpread: 0.12, leftKneeBend: 0.28,
+                    rightThighPitch: 0.14, rightThighSpread: -0.12, rightKneeBend: 0.24 },
+        hold_pistol: { ...DEFAULT_JOINT_BEND, ...HAND_STATE_PRESETS.gun_grip,
+                       hipOffsetY: -0.06, spinePitch: 0.06, spine2Pitch: 0.04, spine2Yaw: -0.18,
+                       leftThighPitch: -0.20, leftThighSpread: 0.12, leftKneeBend: 0.28,
+                       rightThighPitch: 0.16, rightThighSpread: -0.10, rightKneeBend: 0.24,
+                       rightShoulderPitch: -0.32, rightShoulderYaw: -0.15,
+                       rightArmPitch: -1.44, rightArmSpread: -0.10, rightElbowBend: -0.20, rightWristPitch: -0.05,
+                       leftArmPitch: 0.08, leftArmSpread: 0.16, leftElbowBend: -0.32, leftWristPitch: 0.05,
+                       lThumbCurl: 0.15, lIndexCurl: 0.20, lMiddleCurl: 0.25, lRingCurl: 0.30, lPinkyCurl: 0.35 },
+        hold_rifle: { ...DEFAULT_JOINT_BEND, ...HAND_STATE_PRESETS.gun_grip,
+                      hipOffsetY: -0.10, pelvisYaw: -0.12,
+                      spinePitch: 0.10, spine2Pitch: 0.08, spine2Yaw: -0.20,
+                      leftThighPitch: -0.44, leftThighSpread: 0.14, leftKneeBend: 0.60, leftAnklePitch: 0.06,
+                      rightThighPitch: 0.24, rightThighSpread: -0.14, rightKneeBend: 0.52, rightAnklePitch: 0.18,
+                      rightShoulderPitch: -0.34, rightShoulderYaw: -0.22,
+                      rightArmPitch: -1.24, rightArmSpread: -0.16, rightElbowBend: -0.95, rightWristPitch: -0.04,
+                      leftShoulderPitch: -0.36, leftShoulderYaw: 0.16,
+                      leftArmPitch: -1.58, leftArmSpread: 0.14, leftElbowBend: -0.32, leftWristPitch: 0.08 },
+        aim_gun: { ...DEFAULT_JOINT_BEND, ...HAND_STATE_PRESETS.gun_grip,
+                   hipOffsetY: -0.06, spinePitch: 0.08, spine2Pitch: 0.06, spine2Yaw: -0.22, headPitch: -0.06,
+                   rightArmPitch: -1.52, rightArmSpread: -0.08, rightElbowBend: -0.22,
+                   leftArmPitch: -1.42, leftArmSpread: 0.18, leftElbowBend: -0.52,
+                   leftThighPitch: -0.22, leftKneeBend: 0.36,
+                   rightThighPitch: 0.18, rightKneeBend: 0.32 },
+        shoot_gun: { ...DEFAULT_JOINT_BEND, ...HAND_STATE_PRESETS.gun_grip,
+                     hipOffsetZ: -0.05, spinePitch: -0.08, spine2Pitch: -0.12, spine2Yaw: -0.22,
+                     rightArmPitch: -1.66, rightElbowBend: -0.14, rightWristPitch: -0.28,
+                     leftArmPitch: -1.48, leftElbowBend: -0.45, rIndexCurl: 1.05 },
+        reload_gun: { ...DEFAULT_JOINT_BEND, ...HAND_STATE_PRESETS.gun_grip,
+                      spinePitch: 0.12, rightArmPitch: -1.05, rightElbowBend: -0.82,
+                      leftArmPitch: -0.95, leftArmSpread: 0.1, leftElbowBend: -1.25, lIndexCurl: 0.3 },
+        jump: { ...DEFAULT_JOINT_BEND, ...HAND_STATE_PRESETS.open,
+                hipOffsetY: 0.36, spinePitch: -0.12,
+                leftThighPitch: -0.92, leftThighSpread: 0.18, leftKneeBend: 1.18, leftAnklePitch: 0.35,
+                rightThighPitch: -0.48, rightThighSpread: -0.16, rightKneeBend: 0.72, rightAnklePitch: 0.25,
+                leftArmPitch: -1.15, leftArmSpread: 0.58, leftElbowBend: -0.45,
+                rightArmPitch: -0.95, rightArmSpread: -0.52, rightElbowBend: -0.55 },
+        crouch_idle: { ...DEFAULT_JOINT_BEND, ...HAND_STATE_PRESETS.combat_guard,
+                       hipOffsetY: -0.34, hipOffsetZ: 0.06, spinePitch: 0.24, spine2Pitch: 0.12,
+                       leftThighPitch: -0.85, leftThighSpread: 0.22, leftKneeBend: 1.38,
+                       rightThighPitch: -0.85, rightThighSpread: -0.22, rightKneeBend: 1.38 },
+        slide: { ...DEFAULT_JOINT_BEND, ...HAND_STATE_PRESETS.open,
+                 hipOffsetY: -0.45, hipOffsetZ: 0.22, pelvisPitch: -0.55, spinePitch: -0.45,
+                 leftThighPitch: -1.35, leftKneeBend: 0.22,
+                 rightThighPitch: -0.35, rightKneeBend: 1.48,
+                 leftArmPitch: 0.65, leftArmSpread: 0.55,
+                 rightArmPitch: -0.55, rightArmSpread: -0.55 },
+        combat_guard: { ...DEFAULT_JOINT_BEND, ...HAND_STATE_PRESETS.combat_guard,
+                        hipOffsetY: -0.11, hipOffsetZ: 0.08, pelvisPitch: 0.16, pelvisYaw: -0.24,
+                        spinePitch: 0.12, spineYaw: 0.08, spine2Yaw: -0.14, headPitch: -0.08,
+                        leftThighPitch: -0.58, leftThighSpread: 0.14, leftKneeBend: 0.72, leftAnklePitch: 0.08,
+                        rightThighPitch: 0.28, rightThighSpread: -0.18, rightKneeBend: 0.76, rightAnklePitch: 0.22,
+                        leftShoulderPitch: -0.32, leftShoulderYaw: 0.22,
+                        leftArmPitch: -1.12, leftArmSpread: 0.25, leftElbowBend: -1.56, leftWristPitch: -0.25,
+                        rightShoulderPitch: -0.34, rightShoulderYaw: -0.28,
+                        rightArmPitch: -0.95, rightArmSpread: -0.28, rightElbowBend: -1.66, rightWristPitch: -0.18 },
+        block_guard: { ...DEFAULT_JOINT_BEND, ...HAND_STATE_PRESETS.combat_guard,
+                       hipOffsetY: -0.12, spinePitch: 0.18,
+                       leftArmPitch: -1.48, leftArmSpread: 0.08, leftElbowBend: -1.62,
+                       rightArmPitch: -1.42, rightArmSpread: -0.08, rightElbowBend: -1.62 },
+        jab: { ...DEFAULT_JOINT_BEND, ...HAND_STATE_PRESETS.combat_guard,
+               hipOffsetY: -0.1, hipOffsetZ: 0.14, pelvisYaw: 0.22,
+               spinePitch: 0.1, spineYaw: 0.32, spine2Yaw: 0.42,
+               leftShoulderPitch: -0.44, leftShoulderSpread: 0.08, leftShoulderYaw: 0.32,
+               leftArmPitch: -1.64, leftArmSpread: 0.06, leftElbowBend: -0.06, leftWristPitch: -0.24,
+               rightShoulderPitch: -0.22, rightArmPitch: -1.04, rightElbowBend: -1.64,
+               leftThighPitch: -0.64, leftKneeBend: 0.7,
+               rightThighPitch: 0.24, rightKneeBend: 0.76 },
+        hook_punch: { ...DEFAULT_JOINT_BEND, ...HAND_STATE_PRESETS.combat_guard,
+                      pelvisYaw: -0.28, spineYaw: -0.48, spine2Yaw: -0.62,
+                      rightShoulderPitch: -0.38, rightShoulderSpread: -0.35, rightShoulderYaw: -0.42,
+                      rightArmPitch: -1.25, rightArmSpread: -0.95, rightElbowBend: -1.12, rightWristPitch: -0.15,
+                      leftShoulderPitch: 0.16 },
+        uppercut: { ...DEFAULT_JOINT_BEND, ...HAND_STATE_PRESETS.combat_guard,
+                    hipOffsetY: -0.14, pelvisYaw: -0.16,
+                    spinePitch: -0.22, spineYaw: -0.22, spine2Yaw: -0.34,
+                    rightShoulderPitch: -0.46, rightShoulderSpread: -0.16, rightShoulderYaw: -0.26,
+                    rightArmPitch: -2.05, rightArmSpread: -0.18, rightElbowBend: -0.95, rightWristPitch: -0.25,
+                    leftThighPitch: -0.35, leftKneeBend: 0.55 },
+        kick: { ...DEFAULT_JOINT_BEND, ...HAND_STATE_PRESETS.combat_guard,
+                hipOffsetY: 0.04, hipOffsetZ: 0.34, pelvisPitch: -0.58, pelvisYaw: 0.76,
+                spinePitch: -0.28, spineYaw: 0.12,
+                rightThighPitch: -1.62, rightThighSpread: -0.34, rightThighYaw: 0.55,
+                rightKneeBend: 0.18, rightAnklePitch: -0.45,
+                leftThighPitch: -0.78, leftKneeBend: 0.62,
+                leftArmPitch: -0.85, leftArmSpread: 0.52,
+                rightArmPitch: -0.45, rightArmSpread: -0.55 },
+        front_kick: { ...DEFAULT_JOINT_BEND, ...HAND_STATE_PRESETS.combat_guard,
+                      hipOffsetY: -0.04, spinePitch: -0.24,
+                      leftThighPitch: -1.52, leftKneeBend: 0.08, leftAnklePitch: -0.35,
+                      rightThighPitch: 0.08, rightKneeBend: 0.22 },
+        roundhouse_kick: { ...DEFAULT_JOINT_BEND, ...HAND_STATE_PRESETS.combat_guard,
+                           hipOffsetY: 0.05, pelvisPitch: 0.35, spineYaw: -0.55,
+                           rightThighPitch: -1.18, rightThighSpread: -1.12, rightThighYaw: -0.55,
+                           rightKneeBend: 0.12,
+                           leftArmPitch: -0.55, leftArmSpread: 0.65 },
+        knee_strike: { ...DEFAULT_JOINT_BEND, ...HAND_STATE_PRESETS.combat_guard,
+                       hipOffsetY: -0.08, spinePitch: 0.22,
+                       rightThighPitch: -1.58, rightThighSpread: -0.12, rightKneeBend: 1.72,
+                       leftArmPitch: -1.15, leftElbowBend: -1.15,
+                       rightArmPitch: -1.05, rightElbowBend: -1.15 },
+        elbow_strike: { ...DEFAULT_JOINT_BEND, ...HAND_STATE_PRESETS.combat_guard,
+                        hipOffsetY: -0.06, pelvisYaw: -0.22,
+                        spineYaw: -0.48, spine2Yaw: -0.62,
+                        rightShoulderPitch: -0.42, rightShoulderSpread: -0.25, rightShoulderYaw: -0.35,
+                        rightArmPitch: -1.25, rightArmSpread: -0.58, rightElbowBend: -1.78,
+                        leftArmPitch: -0.88, leftElbowBend: -1.35 },
+        dodge_roll: { ...DEFAULT_JOINT_BEND, ...HAND_STATE_PRESETS.fold_hand,
+                      hipOffsetY: -0.38, hipOffsetZ: 0.14,
+                      pelvisPitch: 0.85, spinePitch: 0.78, spine1Pitch: 0.55, headPitch: 0.45,
+                      leftThighPitch: -1.25, leftKneeBend: 1.65,
+                      rightThighPitch: -1.15, rightKneeBend: 1.55 },
+        death: { ...DEFAULT_JOINT_BEND, ...HAND_STATE_PRESETS.open,
+                 hipOffsetY: -0.52, pelvisPitch: 1.38, spinePitch: 0.22, headPitch: 0.35,
+                 leftThighPitch: 0.18, leftKneeBend: 0.16, rightThighPitch: 0.24, rightKneeBend: 0.22,
+                 leftArmPitch: 0.28, leftArmSpread: 0.45,
+                 rightArmPitch: 0.18, rightArmSpread: -0.52 },
+        rest: { ...DEFAULT_JOINT_BEND },
+      });
+
+      const GUARD_BASE = DEFAULT_ACTION_PRESETS.combat_guard;
+
+      const AUX_POSES = {
+        right_kick_chamber: {
+          hipOffsetY: 0.02, pelvisYaw: 0.45, spineYaw: 0.20, spinePitch: 0.06,
+          rightThighPitch: -1.15, rightThighSpread: -0.85, rightThighYaw: 0.40, rightKneeBend: 1.35,
+          leftThighPitch: -0.15, leftKneeBend: 0.18,
+          leftArmPitch: -0.65, leftArmSpread: 0.50, leftElbowBend: -1.30,
+          rightArmPitch: -0.55, rightArmSpread: -0.45, rightElbowBend: -1.35,
+          lThumbCurl: 0.95, lIndexCurl: 1.15, lMiddleCurl: 1.20, lRingCurl: 1.22, lPinkyCurl: 1.25,
+          rThumbCurl: 0.95, rIndexCurl: 1.15, rMiddleCurl: 1.20, rRingCurl: 1.22, rPinkyCurl: 1.25,
+        },
+        left_kick_chamber: {
+          hipOffsetY: 0.02, pelvisYaw: -0.45, spineYaw: -0.20, spinePitch: 0.06,
+          leftThighPitch: -1.15, leftThighSpread: 0.85, leftThighYaw: -0.40, leftKneeBend: 1.35,
+          rightThighPitch: -0.15, rightKneeBend: 0.18,
+          rightArmPitch: -0.65, rightArmSpread: -0.50, rightElbowBend: -1.30,
+          leftArmPitch: -0.55, leftArmSpread: 0.45, leftElbowBend: -1.35,
+          lThumbCurl: 0.95, lIndexCurl: 1.15, lMiddleCurl: 1.20, lRingCurl: 1.22, lPinkyCurl: 1.25,
+          rThumbCurl: 0.95, rIndexCurl: 1.15, rMiddleCurl: 1.20, rRingCurl: 1.22, rPinkyCurl: 1.25,
+        },
+        right_punch_windup: {
+          pelvisYaw: 0.15, spineYaw: 0.20, spine2Yaw: 0.15,
+          rightArmPitch: -0.70, rightArmSpread: -0.35, rightElbowBend: -1.75,
+          leftArmPitch: -0.90, leftArmSpread: 0.25, leftElbowBend: -1.40,
+          lThumbCurl: 0.95, lIndexCurl: 1.15, lMiddleCurl: 1.20, lRingCurl: 1.22, lPinkyCurl: 1.25,
+          rThumbCurl: 0.95, rIndexCurl: 1.15, rMiddleCurl: 1.20, rRingCurl: 1.22, rPinkyCurl: 1.25,
+        },
+        right_uppercut_windup: {
+          hipOffsetY: -0.18, pelvisYaw: 0.10, spinePitch: 0.25, spine2Yaw: 0.15,
+          rightArmPitch: -0.35, rightArmSpread: -0.35, rightElbowBend: -1.55,
+          leftArmPitch: -0.85, leftArmSpread: 0.25, leftElbowBend: -1.40,
+          lThumbCurl: 0.95, lIndexCurl: 1.15, lMiddleCurl: 1.20, lRingCurl: 1.22, lPinkyCurl: 1.25,
+          rThumbCurl: 0.95, rIndexCurl: 1.15, rMiddleCurl: 1.20, rRingCurl: 1.22, rPinkyCurl: 1.25,
+        },
+        right_hook_windup: {
+          pelvisYaw: 0.25, spineYaw: 0.35, spine2Yaw: 0.25,
+          rightArmPitch: -0.65, rightArmSpread: -0.65, rightElbowBend: -1.55,
+          leftArmPitch: -0.95, leftArmSpread: 0.25, leftElbowBend: -1.45,
+          lThumbCurl: 0.95, lIndexCurl: 1.15, lMiddleCurl: 1.20, lRingCurl: 1.22, lPinkyCurl: 1.25,
+          rThumbCurl: 0.95, rIndexCurl: 1.15, rMiddleCurl: 1.20, rRingCurl: 1.22, rPinkyCurl: 1.25,
+        },
+        knee_strike_chamber: {
+          hipOffsetY: -0.05, spinePitch: 0.15,
+          rightThighPitch: -1.65, rightThighSpread: -0.10, rightKneeBend: 1.85,
+          leftThighPitch: -0.20, leftKneeBend: 0.15,
+          leftArmPitch: -1.05, leftElbowBend: -1.30,
+          rightArmPitch: -1.00, rightElbowBend: -1.35,
+          lThumbCurl: 0.95, lIndexCurl: 1.15, lMiddleCurl: 1.20, lRingCurl: 1.22, lPinkyCurl: 1.25,
+          rThumbCurl: 0.95, rIndexCurl: 1.15, rMiddleCurl: 1.20, rRingCurl: 1.22, rPinkyCurl: 1.25,
+        },
+        right_jab_windup: {
+          hipOffsetY: -0.12, hipOffsetZ: 0.05,
+          pelvisYaw: 0.05,
+          spinePitch: 0.12, spineYaw: 0.12, spine2Yaw: 0.15,
+          rightArmPitch: -0.70, rightArmSpread: -0.30, rightElbowBend: -1.85,
+          rightShoulderPitch: -0.42, rightShoulderYaw: -0.42,
+          leftArmPitch: -1.15, leftArmSpread: 0.28, leftElbowBend: -1.60,
+          leftShoulderPitch: -0.30, leftShoulderYaw: 0.20,
+          leftThighPitch: -0.58, leftKneeBend: 0.72,
+          rightThighPitch: 0.28, rightKneeBend: 0.76,
+          lThumbCurl: 0.95, lIndexCurl: 1.15, lMiddleCurl: 1.20, lRingCurl: 1.22, lPinkyCurl: 1.25,
+          rThumbCurl: 0.95, rIndexCurl: 1.15, rMiddleCurl: 1.20, rRingCurl: 1.22, rPinkyCurl: 1.25,
+        },
+        right_jab_extension: {
+          hipOffsetY: -0.10, hipOffsetZ: 0.14,
+          pelvisYaw: -0.22,
+          spinePitch: 0.10, spineYaw: -0.32, spine2Yaw: -0.42,
+          rightShoulderPitch: -0.44, rightShoulderSpread: -0.08, rightShoulderYaw: -0.32,
+          rightArmPitch: -1.64, rightArmSpread: -0.06, rightElbowBend: -0.06, rightWristPitch: -0.24,
+          leftShoulderPitch: -0.22, leftShoulderYaw: 0.22,
+          leftArmPitch: -1.04, leftElbowBend: -1.64,
+          leftThighPitch: -0.64, leftKneeBend: 0.70,
+          rightThighPitch: 0.24, rightKneeBend: 0.76,
+          lThumbCurl: 0.95, lIndexCurl: 1.15, lMiddleCurl: 1.20, lRingCurl: 1.22, lPinkyCurl: 1.25,
+          rThumbCurl: 0.95, rIndexCurl: 1.15, rMiddleCurl: 1.20, rRingCurl: 1.22, rPinkyCurl: 1.25,
+        },
+      };
+
+      const PHASED_ACTIONS = {
+        jab: { duration: 0.75, loop: false, phases: [
+          { at: 0.00, bend: GUARD_BASE },
+          { at: 0.06, bend: { ...GUARD_BASE,
+              hipOffsetY: (GUARD_BASE.hipOffsetY || 0) - 0.02,
+              leftArmPitch: (GUARD_BASE.leftArmPitch || 0) - 0.04,
+              leftElbowBend: (GUARD_BASE.leftElbowBend || 0) + 0.10 } },
+          { at: 0.14, bend: DEFAULT_ACTION_PRESETS.jab },
+          { at: 0.18, bend: DEFAULT_ACTION_PRESETS.jab },
+          { at: 0.30, bend: AUX_POSES.right_jab_windup },
+          { at: 0.42, bend: AUX_POSES.right_jab_extension },
+          { at: 0.46, bend: AUX_POSES.right_jab_extension },
+          { at: 0.75, bend: GUARD_BASE },
+        ] },
+        punch: { duration: 0.65, loop: false, phases: [
+          { at: 0.00, bend: GUARD_BASE },
+          { at: 0.12, bend: AUX_POSES.right_punch_windup },
+          { at: 0.30, bend: DEFAULT_ACTION_PRESETS.punch },
+          { at: 0.42, bend: DEFAULT_ACTION_PRESETS.punch },
+          { at: 0.65, bend: GUARD_BASE },
+        ] },
+        hook_punch: { duration: 0.70, loop: false, phases: [
+          { at: 0.00, bend: GUARD_BASE },
+          { at: 0.15, bend: AUX_POSES.right_hook_windup },
+          { at: 0.35, bend: DEFAULT_ACTION_PRESETS.hook_punch },
+          { at: 0.48, bend: DEFAULT_ACTION_PRESETS.hook_punch },
+          { at: 0.70, bend: GUARD_BASE },
+        ] },
+        uppercut: { duration: 0.75, loop: false, phases: [
+          { at: 0.00, bend: GUARD_BASE },
+          { at: 0.15, bend: AUX_POSES.right_uppercut_windup },
+          { at: 0.38, bend: DEFAULT_ACTION_PRESETS.uppercut },
+          { at: 0.50, bend: DEFAULT_ACTION_PRESETS.uppercut },
+          { at: 0.75, bend: GUARD_BASE },
+        ] },
+        kick: { duration: 1.00, loop: false, phases: [
+          { at: 0.00, bend: GUARD_BASE },
+          { at: 0.22, bend: AUX_POSES.right_kick_chamber },
+          { at: 0.42, bend: DEFAULT_ACTION_PRESETS.kick },
+          { at: 0.55, bend: DEFAULT_ACTION_PRESETS.kick },
+          { at: 0.78, bend: AUX_POSES.right_kick_chamber },
+          { at: 1.00, bend: GUARD_BASE },
+        ] },
+        roundhouse_kick: { duration: 1.10, loop: false, phases: [
+          { at: 0.00, bend: GUARD_BASE },
+          { at: 0.22, bend: AUX_POSES.right_kick_chamber },
+          { at: 0.45, bend: DEFAULT_ACTION_PRESETS.roundhouse_kick },
+          { at: 0.60, bend: DEFAULT_ACTION_PRESETS.roundhouse_kick },
+          { at: 0.85, bend: AUX_POSES.right_kick_chamber },
+          { at: 1.10, bend: GUARD_BASE },
+        ] },
+        front_kick: { duration: 0.95, loop: false, phases: [
+          { at: 0.00, bend: GUARD_BASE },
+          { at: 0.22, bend: AUX_POSES.left_kick_chamber },
+          { at: 0.42, bend: DEFAULT_ACTION_PRESETS.front_kick },
+          { at: 0.55, bend: DEFAULT_ACTION_PRESETS.front_kick },
+          { at: 0.75, bend: AUX_POSES.left_kick_chamber },
+          { at: 0.95, bend: GUARD_BASE },
+        ] },
+        knee_strike: { duration: 0.70, loop: false, phases: [
+          { at: 0.00, bend: GUARD_BASE },
+          { at: 0.20, bend: AUX_POSES.knee_strike_chamber },
+          { at: 0.42, bend: DEFAULT_ACTION_PRESETS.knee_strike },
+          { at: 0.52, bend: DEFAULT_ACTION_PRESETS.knee_strike },
+          { at: 0.70, bend: GUARD_BASE },
+        ] },
+        elbow_strike: { duration: 0.65, loop: false, phases: [
+          { at: 0.00, bend: GUARD_BASE },
+          { at: 0.15, bend: AUX_POSES.right_hook_windup },
+          { at: 0.38, bend: DEFAULT_ACTION_PRESETS.elbow_strike },
+          { at: 0.48, bend: DEFAULT_ACTION_PRESETS.elbow_strike },
+          { at: 0.65, bend: GUARD_BASE },
+        ] },
+        shoot_gun: { duration: 0.30, loop: false, phases: [
+          { at: 0.00, bend: DEFAULT_ACTION_PRESETS.aim_gun },
+          { at: 0.15, bend: { ...DEFAULT_ACTION_PRESETS.aim_gun,
+              spinePitch: (DEFAULT_ACTION_PRESETS.aim_gun.spinePitch || 0) - 0.12,
+              rightArmPitch: (DEFAULT_ACTION_PRESETS.aim_gun.rightArmPitch || 0) - 0.15,
+              rightElbowBend: (DEFAULT_ACTION_PRESETS.aim_gun.rightElbowBend || 0) - 0.10,
+              headPitch: (DEFAULT_ACTION_PRESETS.aim_gun.headPitch || 0) - 0.05 } },
+          { at: 0.30, bend: DEFAULT_ACTION_PRESETS.aim_gun },
+        ] },
+        reload_gun: { duration: 1.20, loop: false, phases: [
+          { at: 0.00, bend: DEFAULT_ACTION_PRESETS.aim_gun },
+          { at: 0.20, bend: { ...DEFAULT_ACTION_PRESETS.reload_gun,
+              hipOffsetY: -0.05, spinePitch: 0.15 } },
+          { at: 0.50, bend: { ...DEFAULT_ACTION_PRESETS.reload_gun,
+              rightArmPitch: -0.70, rightElbowBend: -1.40 } },
+          { at: 0.80, bend: { ...DEFAULT_ACTION_PRESETS.reload_gun,
+              rightArmPitch: -1.40, rightElbowBend: -0.30 } },
+          { at: 1.20, bend: DEFAULT_ACTION_PRESETS.aim_gun },
+        ] },
+        combat_guard: { duration: 2.40, loop: true, phases: [
+          { at: 0.00, bend: GUARD_BASE },
+          { at: 0.50, bend: { ...GUARD_BASE,
+              spinePitch: (GUARD_BASE.spinePitch || 0) - 0.02,
+              headPitch: (GUARD_BASE.headPitch || 0) - 0.015,
+              hipOffsetY: (GUARD_BASE.hipOffsetY || 0) - 0.008 } },
+          { at: 1.00, bend: GUARD_BASE },
+        ] },
+        block_guard: { duration: 2.00, loop: true, phases: [
+          { at: 0.00, bend: DEFAULT_ACTION_PRESETS.block_guard },
+          { at: 0.50, bend: { ...DEFAULT_ACTION_PRESETS.block_guard,
+              hipOffsetY: (DEFAULT_ACTION_PRESETS.block_guard.hipOffsetY || 0) - 0.01 } },
+          { at: 1.00, bend: DEFAULT_ACTION_PRESETS.block_guard },
+        ] },
+        crouch_idle: { duration: 2.60, loop: true, phases: [
+          { at: 0.00, bend: DEFAULT_ACTION_PRESETS.crouch_idle },
+          { at: 0.50, bend: { ...DEFAULT_ACTION_PRESETS.crouch_idle,
+              spinePitch: (DEFAULT_ACTION_PRESETS.crouch_idle.spinePitch || 0) - 0.025 } },
+          { at: 1.00, bend: DEFAULT_ACTION_PRESETS.crouch_idle },
+        ] },
+      };
+
+      function blendBend(a, b, t) {
+        const out = {};
+        const keys = new Set([...Object.keys(a), ...Object.keys(b)]);
+        for (const k of keys) {
+          const av = a[k] ?? 0;
+          const bv = b[k] ?? 0;
+          out[k] = av + (bv - av) * t;
+        }
+        return out;
+      }
+
+      function sampleBendAtTime(actionName, tNorm) {
+        const phased = PHASED_ACTIONS[actionName];
+        if (!phased) return null;
+        const phases = phased.phases;
+        if (tNorm <= phases[0].at) return { ...phases[0].bend };
+        for (let i = 0; i < phases.length - 1; i++) {
+          const cur = phases[i];
+          const nxt = phases[i + 1];
+          if (tNorm >= cur.at && tNorm <= nxt.at) {
+            const localT = (tNorm - cur.at) / Math.max(1e-6, nxt.at - cur.at);
+            const smooth = localT * localT * (3 - 2 * localT);
+            return blendBend(cur.bend, nxt.bend, smooth);
+          }
+        }
+        return { ...phases[phases.length - 1].bend };
+      }
+
+      // === ROLES ===
+      const SEMANTIC_ROLES = [
+        'hips', 'spine', 'spine1', 'spine2', 'neck', 'head',
+        'leftShoulder', 'leftArm', 'leftForeArm', 'leftHand',
+        'leftThumb', 'leftIndex', 'leftMiddle', 'leftRing', 'leftPinky',
+        'rightShoulder', 'rightArm', 'rightForeArm', 'rightHand',
+        'rightThumb', 'rightIndex', 'rightMiddle', 'rightRing', 'rightPinky',
+        'leftThigh', 'leftShin', 'leftFoot',
+        'rightThigh', 'rightShin', 'rightFoot',
+      ];
+
+      const ROLE_ALIASES = {
+        hips: ['mixamorig7hips_01', 'mixamorig7hips', 'mixamorig:hips_01', 'hips_66', 'hips', 'pelvis'],
+        spine: ['mixamorig7spine_02', 'mixamorig7spine', 'mixamorig:spine_02', 'spine_55', 'spine', 'spine01'],
+        spine1: ['mixamorig7spine1_03', 'mixamorig7spine1', 'mixamorig:spine1_03', 'spine1_54', 'spine1', 'spine02'],
+        spine2: ['mixamorig7spine2_04', 'mixamorig7spine2', 'mixamorig:spine2_04', 'spine2_53', 'spine2', 'chest'],
+        neck: ['mixamorig7neck_05', 'mixamorig7neck', 'mixamorig:neck_05', 'neck_4', 'neck'],
+        head: ['mixamorig7head_06', 'mixamorig7head', 'mixamorig:head_06', 'head_3', 'head'],
+        leftShoulder: ['mixamorig7leftshoulder_08', 'mixamorig7leftshoulder', 'leftshoulder_28', 'leftshoulder', 'shoulder_l'],
+        leftArm: ['mixamorig7leftarm_09', 'mixamorig7leftarm', 'leftarm_27', 'leftarm', 'upperarm_l'],
+        leftForeArm: ['mixamorig7leftforearm_010', 'mixamorig7leftforearm', 'leftforearm_26', 'leftforearm', 'forearm_l'],
+        leftHand: ['mixamorig7lefthand_011', 'mixamorig7lefthand', 'lefthand_25', 'lefthand', 'hand_l'],
+        leftThumb: ['mixamorig7lefthandthumb1_012', 'mixamorig7lefthandthumb1', 'lefthandthumb1', 'leftthumb1', 'thumb_01_l'],
+        leftIndex: ['mixamorig7lefthandindex1_016', 'mixamorig7lefthandindex1', 'lefthandindex1', 'leftindex1', 'index_01_l'],
+        leftMiddle: ['mixamorig7lefthandmiddle1_020', 'mixamorig7lefthandmiddle1', 'lefthandmiddle1', 'leftmiddle1', 'middle_01_l'],
+        leftRing: ['mixamorig7lefthandring1_024', 'mixamorig7lefthandring1', 'lefthandring1', 'leftring1', 'ring_01_l'],
+        leftPinky: ['mixamorig7lefthandpinky1_028', 'mixamorig7lefthandpinky1', 'lefthandpinky1', 'leftpinky1', 'pinky_01_l'],
+        rightShoulder: ['mixamorig7rightshoulder_032', 'mixamorig7rightshoulder', 'rightshoulder_52', 'rightshoulder', 'shoulder_r'],
+        rightArm: ['mixamorig7rightarm_033', 'mixamorig7rightarm', 'rightarm_51', 'rightarm', 'upperarm_r'],
+        rightForeArm: ['mixamorig7rightforearm_034', 'mixamorig7rightforearm', 'rightforearm_50', 'rightforearm', 'forearm_r'],
+        rightHand: ['mixamorig7righthand_035', 'mixamorig7righthand', 'righthand_49', 'righthand', 'hand_r'],
+        rightThumb: ['mixamorig7righthandthumb1_036', 'mixamorig7righthandthumb1', 'righthandthumb1', 'rightthumb1', 'thumb_01_r'],
+        rightIndex: ['mixamorig7righthandindex1_040', 'mixamorig7righthandindex1', 'righthandindex1', 'rightindex1', 'index_01_r'],
+        rightMiddle: ['mixamorig7righthandmiddle1_044', 'mixamorig7righthandmiddle1', 'righthandmiddle1', 'rightmiddle1', 'middle_01_r'],
+        rightRing: ['mixamorig7righthandring1_048', 'mixamorig7righthandring1', 'righthandring1', 'rightring1', 'ring_01_r'],
+        rightPinky: ['mixamorig7righthandpinky1_052', 'mixamorig7righthandpinky1', 'righthandpinky1', 'rightpinky1', 'pinky_01_r'],
+        leftThigh: ['mixamorig7leftupleg_056', 'mixamorig7leftupleg', 'leftupleg_60', 'leftupleg', 'upleg_l', 'thigh_l'],
+        leftShin: ['mixamorig7leftleg_057', 'mixamorig7leftleg', 'leftleg_59', 'leftleg', 'leg_l', 'shin_l'],
+        leftFoot: ['mixamorig7leftfoot_058', 'mixamorig7leftfoot', 'leftfoot_58', 'leftfoot', 'foot_l'],
+        rightThigh: ['mixamorig7rightupleg_00', 'mixamorig7rightupleg', 'rightupleg_65', 'rightupleg', 'upleg_r', 'thigh_r'],
+        rightShin: ['mixamorig7rightleg_061', 'mixamorig7rightleg', 'rightleg_64', 'rightleg', 'leg_r', 'shin_r'],
+        rightFoot: ['mixamorig7rightfoot_062', 'mixamorig7rightfoot', 'rightfoot_63', 'rightfoot', 'foot_r'],
+      };
+
+      // === DOM ===
+      const statusEl = document.getElementById('status');
+      const roleReadoutEl = document.getElementById('role-readout');
+      const modelListEl = document.getElementById('model-list');
+      const nodeTreeEl = document.getElementById('node-tree');
+      const outfitListEl = document.getElementById('outfit-list');
+      const roleSelectEl = document.getElementById('role-select');
+      const filterKindEl = document.getElementById('filter-kind');
+      const nodeSearchEl = document.getElementById('node-search');
+      const outfitColorEl = document.getElementById('outfit-color');
+      const outfitTexInput = document.getElementById('outfit-tex-input');
+      const canvas = document.getElementById('scene');
+      const glbInput = document.getElementById('file-glb-input');
+      const projInput = document.getElementById('file-proj-input');
+      const crosshairEl = document.getElementById('crosshair');
+      const timelineSlider = document.getElementById('timeline-slider');
+      const timelineReadout = document.getElementById('timeline-readout');
+      const btnPlayPause = document.getElementById('btn-play-pause');
+      const ammoReadout = document.getElementById('ammo-readout');
+      const fireModeEl = document.getElementById('fire-mode');
+      const recoilSlider = document.getElementById('recoil-slider');
+      const hitCounterEl = document.getElementById('hit-counter');
+      const weaponColorEl = document.getElementById('weapon-color');
+
+      for (const role of SEMANTIC_ROLES) {
+        const opt = document.createElement('option');
+        opt.value = role; opt.textContent = role;
+        roleSelectEl.appendChild(opt);
+      }
+
+      // === SCENE ===
+      const scene = new THREE.Scene();
+      scene.background = new THREE.Color(0x14171d);
+
+      const bgPresetEl = document.getElementById('bg-preset');
+      const bgColorEl = document.getElementById('bg-color');
+      const btnToggleGrid = document.getElementById('btn-toggle-grid');
+
+      function applyEditorBackground(preset, customHex) {
+        if (preset === 'checker') {
+          scene.background = null;
+          canvas.style.backgroundColor = '#1f242d';
+          canvas.style.backgroundImage = 'linear-gradient(45deg, rgba(255,255,255,0.08) 25%, transparent 25%), linear-gradient(-45deg, rgba(255,255,255,0.08) 25%, transparent 25%), linear-gradient(45deg, transparent 75%, rgba(255,255,255,0.08) 75%), linear-gradient(-45deg, transparent 75%, rgba(255,255,255,0.08) 75%)';
+          canvas.style.backgroundSize = '24px 24px';
+          canvas.style.backgroundPosition = '0 0, 0 12px, 12px -12px, -12px 0';
+          return;
+        }
+        const hexMap = { dark: '#14171d', light: '#e5e7eb', mid: '#52525b', cobalt: '#1e3a8a' };
+        const hex = preset === 'custom' ? customHex : (hexMap[preset] || '#14171d');
+        canvas.style.backgroundImage = 'none';
+        canvas.style.backgroundColor = hex;
+        scene.background = new THREE.Color(hex);
+        bgColorEl.value = hex;
+      }
+      bgPresetEl.onchange = () => applyEditorBackground(bgPresetEl.value, bgColorEl.value);
+      bgColorEl.oninput = () => { bgPresetEl.value = 'custom'; applyEditorBackground('custom', bgColorEl.value); };
+
+      const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.05, 200);
+      camera.position.set(2.4, 1.55, 2.8);
+      const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+      renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      renderer.toneMappingExposure = 1.1;
+      const controls = new OrbitControls(camera, renderer.domElement);
+      controls.target.set(0, 0.9, 0);
+      controls.enableDamping = true;
+
+      scene.add(new THREE.AmbientLight(0xffffff, 0.85));
+      const keyLight = new THREE.DirectionalLight(0xffffff, 2.2);
+      keyLight.position.set(4, 7, 5); scene.add(keyLight);
+      const rimLight = new THREE.DirectionalLight(0x88aaff, 0.9);
+      rimLight.position.set(-4, 3, -5); scene.add(rimLight);
+      const gridHelper = new THREE.GridHelper(16, 32, 0x3f4654, 0x22262e);
+      scene.add(gridHelper);
+
+      btnToggleGrid.onclick = () => {
+        gridHelper.visible = !gridHelper.visible;
+        btnToggleGrid.textContent = `Grid: ${gridHelper.visible ? 'ON' : 'OFF'}`;
+      };
+
+      const combinedExportRoot = new THREE.Group();
+      combinedExportRoot.name = 'CHARACTER_SCENE_ROOT';
+      scene.add(combinedExportRoot);
+
+      const loader = new GLTFLoader();
+      const dracoLoader = new DRACOLoader();
+      dracoLoader.setDecoderPath('https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/libs/draco/');
+      loader.setDRACOLoader(dracoLoader);
+
+      const entries = [];
+      let activeEntry = null;
+      let selectedNode = null;
+      let selectedMesh = null;
+      let nextId = 1;
+
+      function normalizeName(rawName) { return (rawName || '').toLowerCase().replace(/[^a-z0-9_]/g, ''); }
+
+      function resolveTargetRigRoot(importedScene) {
+        const priorityNames = ['LAYER_animated_slow_motion_mma_roundhouse_kick', 'Sketchfab_model', '_rootJoint'];
+        for (const name of priorityNames) {
+          const found = importedScene.getObjectByName(name);
+          if (found) return found;
+        }
+        return importedScene;
+      }
+
+      function autoDetectRoleMap(modelRoot) {
+        const candidates = [];
+        modelRoot.traverse((obj) => { if (obj.isBone || obj.type === 'Group') candidates.push(obj); });
+        const roleToBoneName = {};
+        const usedNames = new Set();
+        for (const role of SEMANTIC_ROLES) {
+          const aliases = ROLE_ALIASES[role] || [role.toLowerCase()];
+          let bestObj = null, bestScore = -1;
+          for (const obj of candidates) {
+            if (usedNames.has(obj.name)) continue;
+            const norm = normalizeName(obj.name);
+            for (let i = 0; i < aliases.length; i++) {
+              const alias = aliases[i];
+              let score = -1;
+              if (norm === alias) score = 1000 - i;
+              else if (norm.startsWith(alias + '_')) score = 500 - i;
+              else if (norm.startsWith(alias)) score = 200 - i;
+              if (score > bestScore) { bestScore = score; bestObj = obj; }
+            }
+          }
+          if (bestObj && bestObj.name) { roleToBoneName[role] = bestObj.name; usedNames.add(bestObj.name); }
+        }
+        return roleToBoneName;
+      }
+
+      // === CHARACTER CONTROLLER ===
+      function createCharacterController(entry) {
+        const { importedScene, animConfig, importedClips = [] } = entry;
+        const allNodes = [], allBones = [], meshes = [];
+        importedScene.traverse((obj) => {
+          allNodes.push(obj);
+          if (obj.isBone) allBones.push(obj);
+          if (obj.isMesh) meshes.push(obj);
+        });
+        const restRot = new Map(), restPos = new Map();
+        for (const node of allNodes) {
+          restRot.set(node.uuid, node.rotation.clone());
+          restPos.set(node.uuid, node.position.clone());
+        }
+
+        const mixer = new THREE.AnimationMixer(importedScene);
+        const importedActions = new Map();
+        for (const clip of importedClips) {
+          const action = mixer.clipAction(clip, importedScene);
+          action.setLoop(THREE.LoopRepeat, Infinity);
+          importedActions.set(clip.name, action);
+        }
+        let activeImportedAction = null;
+        function syncImportedClipPlayback() {
+          if (activeImportedAction) { activeImportedAction.stop(); activeImportedAction = null; }
+          if (animConfig.clipSource !== 'imported' || importedActions.size === 0) return;
+          const chosen = (animConfig.importedClipName && importedActions.get(animConfig.importedClipName)) || importedActions.values().next().value;
+          if (chosen) {
+            chosen.reset();
+            chosen.timeScale = animConfig.speed;
+            chosen.paused = !animConfig.playing;
+            chosen.play();
+            activeImportedAction = chosen;
+          }
+        }
+
+        function getRoleTarget(role) {
+          const mappedName = entry.roleMap[role];
+          if (!mappedName) return null;
+          return allBones.find((b) => b.name === mappedName) || allNodes.find((n) => n.name === mappedName) || null;
+        }
+
+        function applyFingerCurlChain(fingerRole, curlAmount) {
+          const rootFinger = getRoleTarget(fingerRole);
+          if (!rootFinger) return;
+          const axis = entry.fingerConfig.fingerAxis || 'x';
+          const sign = entry.fingerConfig.fingerSign || 1;
+          const weights = [entry.fingerConfig.joint1Weight ?? 0.7, entry.fingerConfig.joint2Weight ?? 1.0,
+                           entry.fingerConfig.joint3Weight ?? 0.9, entry.fingerConfig.joint4Weight ?? 0.65];
+          let idx = 0;
+          rootFinger.traverse((node) => {
+            const r = restRot.get(node.uuid);
+            if (!r) return;
+            const w = weights[Math.min(idx, weights.length - 1)];
+            node.rotation.copy(r);
+            node.rotation[axis] = r[axis] + curlAmount * w * sign;
+            idx++;
+          });
+        }
+
+        function resetToRest() {
+          for (const node of allNodes) {
+            const r = restRot.get(node.uuid);
+            const p = restPos.get(node.uuid);
+            if (r) node.rotation.copy(r);
+            if (p) node.position.copy(p);
+          }
+        }
+
+        function applyOffsetRotX(role, offsetX) {
+          const target = getRoleTarget(role); const r = target && restRot.get(target.uuid);
+          if (target && r) target.rotation.x = r.x + offsetX;
+        }
+        function applyOffsetRotY(role, offsetY) {
+          const target = getRoleTarget(role); const r = target && restRot.get(target.uuid);
+          if (target && r) target.rotation.y = r.y + offsetY;
+        }
+        function applyOffsetRotZ(role, offsetZ) {
+          const target = getRoleTarget(role); const r = target && restRot.get(target.uuid);
+          if (target && r) target.rotation.z = r.z + offsetZ;
+        }
+
+        function applyJointBendPose(bend, t = 0, pulseStr = 0, actionName = '') {
+          resetToRest();
+          const pulse = pulseStr > 0 ? Math.sin(t * 7.0) * pulseStr : 0;
+
+          const hips = getRoleTarget('hips');
+          if (hips) {
+            const p = restPos.get(hips.uuid); const r = restRot.get(hips.uuid);
+            if (p) hips.position.set(p.x + (bend.hipOffsetX || 0), p.y + (bend.hipOffsetY || 0), p.z + (bend.hipOffsetZ || 0));
+            if (r) {
+              hips.rotation.x = r.x + (bend.pelvisPitch || 0);
+              hips.rotation.y = r.y + (bend.pelvisYaw || 0);
+            }
+          }
+
+          applyOffsetRotX('spine', bend.spinePitch || 0);
+          applyOffsetRotY('spine', bend.spineYaw || 0);
+          applyOffsetRotX('spine1', bend.spine1Pitch || 0);
+          applyOffsetRotX('spine2', bend.spine2Pitch || 0);
+          applyOffsetRotY('spine2', bend.spine2Yaw || 0);
+          applyOffsetRotX('neck', bend.neckPitch || 0);
+          applyOffsetRotX('head', bend.headPitch || 0);
+
+          applyOffsetRotX('leftThigh', (bend.leftThighPitch || 0) - pulse * 0.55);
+          applyOffsetRotY('leftThigh', bend.leftThighYaw || 0);
+          applyOffsetRotZ('leftThigh', bend.leftThighSpread || 0);
+          applyOffsetRotX('leftShin', bend.leftKneeBend || 0);
+          applyOffsetRotX('leftFoot', bend.leftAnklePitch || 0);
+
+          applyOffsetRotX('rightThigh', (bend.rightThighPitch || 0) + pulse * 0.55);
+          applyOffsetRotY('rightThigh', bend.rightThighYaw || 0);
+          applyOffsetRotZ('rightThigh', bend.rightThighSpread || 0);
+          applyOffsetRotX('rightShin', bend.rightKneeBend || 0);
+          applyOffsetRotX('rightFoot', bend.rightAnklePitch || 0);
+
+          applyOffsetRotX('leftShoulder', bend.leftShoulderPitch || 0);
+          applyOffsetRotY('leftShoulder', bend.leftShoulderYaw || 0);
+          applyOffsetRotZ('leftShoulder', bend.leftShoulderSpread || 0);
+          applyOffsetRotX('leftArm', (bend.leftArmPitch || 0) + pulse * 0.45);
+          applyOffsetRotZ('leftArm', bend.leftArmSpread || 0);
+          applyOffsetRotX('leftForeArm', bend.leftElbowBend || 0);
+          applyOffsetRotX('leftHand', bend.leftWristPitch || 0);
+
+          applyOffsetRotX('rightShoulder', bend.rightShoulderPitch || 0);
+          applyOffsetRotY('rightShoulder', bend.rightShoulderYaw || 0);
+          applyOffsetRotZ('rightShoulder', bend.rightShoulderSpread || 0);
+          applyOffsetRotX('rightArm', (bend.rightArmPitch || 0) - pulse * 0.45);
+          applyOffsetRotZ('rightArm', bend.rightArmSpread || 0);
+          applyOffsetRotX('rightForeArm', bend.rightElbowBend || 0);
+          applyOffsetRotX('rightHand', bend.rightWristPitch || 0);
+
+          applyFingerCurlChain('leftThumb', bend.lThumbCurl);
+          applyFingerCurlChain('leftIndex', bend.lIndexCurl);
+          applyFingerCurlChain('leftMiddle', bend.lMiddleCurl);
+          applyFingerCurlChain('leftRing', bend.lRingCurl);
+          applyFingerCurlChain('leftPinky', bend.lPinkyCurl);
+          applyFingerCurlChain('rightThumb', bend.rThumbCurl);
+          applyFingerCurlChain('rightIndex', bend.rIndexCurl);
+          applyFingerCurlChain('rightMiddle', bend.rMiddleCurl);
+          applyFingerCurlChain('rightRing', bend.rRingCurl);
+          applyFingerCurlChain('rightPinky', bend.rPinkyCurl);
+        }
+
+        // === LAYERED PHASE + BASE ===
+        function combineWithPhaseDelta(base, action, tNorm) {
+          const phased = PHASED_ACTIONS[action];
+          const sampledPhase = sampleBendAtTime(action, tNorm);
+          const canonical = phased.phases[0].bend;
+          const combined = {};
+          const keys = new Set([
+            ...Object.keys(base),
+            ...Object.keys(sampledPhase || {}),
+            ...Object.keys(canonical),
+          ]);
+          for (const k of keys) {
+            const b = base[k] ?? 0;
+            const p = sampledPhase?.[k] ?? 0;
+            const c = canonical[k] ?? 0;
+            combined[k] = b + (p - c);
+          }
+          return combined;
+        }
+
+        function applyActionAtTime(action, t) {
+          const phased = PHASED_ACTIONS[action];
+          const isActiveAction = action === animConfig.action;
+          const base = isActiveAction
+            ? entry.currentBend
+            : (entry.actionPresets[action] || DEFAULT_JOINT_BEND);
+
+          if (phased) {
+            const dur = phased.duration;
+            const tLocal = phased.loop ? (t % dur) : Math.min(t, dur);
+            const tNorm = tLocal / dur;
+            const combined = combineWithPhaseDelta(base, action, tNorm);
+            applyJointBendPose(combined, 0, 0, action);
+            return;
+          }
+
+          const pulseStr = action === 'run' ? 0.65 * animConfig.intensity : 0;
+          applyJointBendPose(base, t, pulseStr, action);
+        }
+
+        function triggerAction(name, { returnTo = null } = {}) {
+          animConfig.action = name;
+          entry.animTime = 0;
+          entry.pendingReturn = returnTo;
+          entry.animConfig.clipSource = 'procedural';
+          syncImportedClipPlayback();
+          syncActionButtons();
+          updateStatusSummary();
+        }
+
+        function bakeActionClip(actionName = animConfig.action, duration = animConfig.clipDuration, fps = 30) {
+          if (animConfig.clipSource === 'imported' && importedClips.length > 0) {
+            const match = importedClips.find((c) => c.name === animConfig.importedClipName) || importedClips[0];
+            if (match) return match;
+          }
+          const phased = PHASED_ACTIONS[actionName];
+          const effectiveDuration = phased ? phased.duration : duration;
+          const targetNodes = allBones.length > 0 ? allBones : allNodes;
+          if (targetNodes.length === 0) return null;
+
+          const prevTime = entry.animTime;
+          const sampleCount = Math.max(2, Math.round(effectiveDuration * fps) + 1);
+          const times = [];
+          const rotSamples = new Map(), posSamples = new Map();
+          const uniqueNodes = [], seenNames = new Set();
+          for (const n of targetNodes) {
+            const key = n.name || n.uuid;
+            if (seenNames.has(key)) continue;
+            seenNames.add(key);
+            uniqueNodes.push(n);
+            rotSamples.set(n.uuid, []); posSamples.set(n.uuid, []);
+          }
+          const baseForBake = entry.actionPresets[actionName] || DEFAULT_JOINT_BEND;
+          for (let i = 0; i < sampleCount; i++) {
+            const t = (i / (sampleCount - 1)) * effectiveDuration;
+            times.push(t);
+            if (phased) {
+              const tNorm = t / effectiveDuration;
+              const combined = combineWithPhaseDelta(baseForBake, actionName, tNorm);
+              applyJointBendPose(combined, 0, 0, actionName);
+            } else {
+              applyActionAtTime(actionName, t);
+            }
+            for (const n of uniqueNodes) {
+              const q = new THREE.Quaternion().setFromEuler(n.rotation);
+              rotSamples.get(n.uuid).push(q.x, q.y, q.z, q.w);
+              posSamples.get(n.uuid).push(n.position.x, n.position.y, n.position.z);
+            }
+          }
+          entry.animTime = prevTime;
+          applyActionAtTime(animConfig.action, entry.animTime);
+
+          const tracks = [];
+          for (const n of uniqueNodes) {
+            const trackName = n.name || n.uuid;
+            tracks.push(new QuaternionKeyframeTrack(`${trackName}.quaternion`, times, rotSamples.get(n.uuid)));
+            tracks.push(new VectorKeyframeTrack(`${trackName}.position`, times, posSamples.get(n.uuid)));
+          }
+          return new THREE.AnimationClip(actionName, effectiveDuration, tracks);
+        }
+
+        const ALL_GAME_ACTIONS = [
+          'bend', 'fold_hand', 'punch', 'jab', 'hook_punch', 'uppercut',
+          'kick', 'front_kick', 'roundhouse_kick', 'knee_strike', 'elbow_strike',
+          'combat_guard', 'block_guard', 'dodge_roll', 'crouch_idle', 'slide', 'jump',
+          'open', 'hold', 'hold_gun', 'hold_pistol', 'hold_rifle', 'aim_gun', 'shoot_gun', 'reload_gun',
+          'press_trigger', 'run', 'pick_up_gun', 'death', 'rest',
+        ];
+        function bakeAllActions(duration = animConfig.clipDuration, fps = 30) {
+          const baked = ALL_GAME_ACTIONS.map((act) => bakeActionClip(act, duration, fps)).filter(Boolean);
+          for (const clip of importedClips) {
+            if (!baked.some((c) => c.name === clip.name)) baked.push(clip);
+          }
+          return baked;
+        }
+
+        function update(dt) {
+          if (animConfig.clipSource === 'imported' && activeImportedAction) {
+            activeImportedAction.timeScale = animConfig.speed;
+            activeImportedAction.paused = !animConfig.playing;
+            mixer.update(Math.min(dt, 0.05));
+            return;
+          }
+          if (animConfig.playing) {
+            entry.animTime += Math.min(dt, 0.05) * animConfig.speed;
+          }
+          const phased = PHASED_ACTIONS[animConfig.action];
+          if (phased && !phased.loop && entry.animTime >= phased.duration) {
+            if (entry.pendingReturn) {
+              const ret = entry.pendingReturn;
+              entry.pendingReturn = null;
+              animConfig.action = ret;
+              entry.animTime = 0;
+              syncActionButtons();
+              updateStatusSummary();
+            } else {
+              entry.animTime = phased.duration;
+            }
+          }
+          applyActionAtTime(animConfig.action, entry.animTime);
+        }
+
+        syncImportedClipPlayback();
+        return {
+          update, syncImportedClipPlayback, bakeActionClip, bakeAllActions, triggerAction,
+          allNodes, allBones, meshes, boneCount: allBones.length,
+        };
+      }
+
+      // === SHOOTING SYSTEMS ===
+      const projectiles = [];
+      const targets = [];
+      let hitCount = 0;
+      let lastFireTime = 0;
+
+      function createWeaponMesh(colorHex = '#2a2a2a') {
+        const group = new THREE.Group();
+        group.name = 'EDITOR_WEAPON';
+        const bodyMat = new THREE.MeshStandardMaterial({ color: new THREE.Color(colorHex), metalness: 0.7, roughness: 0.35 });
+        const gripMat = new THREE.MeshStandardMaterial({ color: 0x1a1a1a, metalness: 0.3, roughness: 0.7 });
+        const body = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.08, 0.28), bodyMat);
+        body.position.set(0, 0.02, -0.14);
+        const grip = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.11, 0.06), gripMat);
+        grip.position.set(0, -0.06, 0.02);
+        const muzzle = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.06, 8), bodyMat);
+        muzzle.rotation.x = Math.PI / 2;
+        muzzle.position.set(0, 0.02, -0.30);
+        group.add(body); group.add(grip); group.add(muzzle);
+        group.userData.muzzle = muzzle;
+        return group;
+      }
+
+      function attachWeapon(entry) {
+        if (!entry) return false;
+        if (entry.weaponMesh) { detachWeapon(entry); }
+        const handName = entry.roleMap['rightHand'];
+        if (!handName) { statusEl.textContent = 'Right hand not mapped — cannot attach weapon.'; return false; }
+        const handBone = entry.ctrl.allBones.find((b) => b.name === handName) || entry.ctrl.allNodes.find((n) => n.name === handName);
+        if (!handBone) { statusEl.textContent = 'Hand bone not found in skeleton.'; return false; }
+        const weapon = createWeaponMesh(weaponColorEl.value);
+        weapon.position.set(0, 0, 0);
+        weapon.rotation.set(Math.PI / 2, 0, 0);
+        handBone.add(weapon);
+        entry.weaponMesh = weapon;
+        entry.weaponHandBone = handBone;
+        return true;
+      }
+
+      function detachWeapon(entry) {
+        if (!entry || !entry.weaponMesh) return;
+        if (entry.weaponMesh.parent) entry.weaponMesh.parent.remove(entry.weaponMesh);
+        entry.weaponMesh = null;
+        entry.weaponHandBone = null;
+      }
+
+      function getMuzzleWorld(entry) {
+        if (!entry?.weaponMesh) return null;
+        entry.weaponMesh.updateMatrixWorld(true);
+        const muzzle = entry.weaponMesh.userData.muzzle || entry.weaponMesh;
+        const pos = new THREE.Vector3();
+        muzzle.getWorldPosition(pos);
+        return pos;
+      }
+
+      function getForwardDirection(entry) {
+        if (entry?.weaponMesh) {
+          entry.weaponMesh.updateMatrixWorld(true);
+          const dir = new THREE.Vector3(0, 0, -1);
+          dir.applyQuaternion(entry.weaponMesh.getWorldQuaternion(new THREE.Quaternion()));
+          return dir.normalize();
+        }
+        const dir = new THREE.Vector3(0, 0, -1);
+        entry.layerGroup.updateMatrixWorld(true);
+        dir.applyQuaternion(entry.layerGroup.getWorldQuaternion(new THREE.Quaternion()));
+        return dir.normalize();
+      }
+
+      function spawnProjectile(origin, direction) {
+        const geo = new THREE.SphereGeometry(0.03, 8, 8);
+        const mat = new THREE.MeshBasicMaterial({ color: 0xffcc00 });
+        const proj = new THREE.Mesh(geo, mat);
+        proj.position.copy(origin);
+        const speed = 22;
+        proj.userData.velocity = direction.clone().multiplyScalar(speed);
+        proj.userData.lifetime = 2.0;
+        scene.add(proj);
+        projectiles.push(proj);
+      }
+
+      function spawnTarget() {
+        const geo = new THREE.CylinderGeometry(0.28, 0.32, 1.8, 14);
+        const mat = new THREE.MeshStandardMaterial({ color: 0xcc4444, roughness: 0.65, metalness: 0.1 });
+        const target = new THREE.Mesh(geo, mat);
+        const ang = Math.random() * Math.PI - Math.PI / 2;
+        const r = 2.5 + Math.random() * 1.5;
+        target.position.set(Math.sin(ang) * r, 0.9, -Math.cos(ang) * r - 1.5);
+        target.userData.health = 100;
+        target.userData.maxHealth = 100;
+        const headGeo = new THREE.SphereGeometry(0.18, 10, 10);
+        const head = new THREE.Mesh(headGeo, mat.clone());
+        head.position.set(0, 1.15, 0);
+        head.userData.isHead = true;
+        target.add(head);
+        target.userData.head = head;
+        scene.add(target);
+        targets.push(target);
+      }
+
+      function clearTargets() {
+        for (const t of targets) { scene.remove(t); }
+        targets.length = 0;
+        hitCount = 0;
+        hitCounterEl.textContent = 'Hits: 0';
+      }
+
+      function applyRecoil(entry) {
+        const amt = parseFloat(recoilSlider.value) || 0.5;
+        entry.recoil = Math.min(1.0, (entry.recoil || 0) + amt * 0.6);
+      }
+
+      function updateRecoil(entry, dt) {
+        if(!entry) return;
+        if (!entry.recoil || entry.recoil < 0.001) { entry.recoil = 0; return; }
+        entry.recoil *= Math.exp(-dt * 8);
+        if (entry.recoil < 0.001) entry.recoil = 0;
+      }
+
+      function fireWeapon(entry) {
+        if (!entry) return;
+        if (!entry.weaponMesh) { statusEl.textContent = 'Attach a weapon first (click "Attach Weapon").'; return; }
+        const now = performance.now() / 1000;
+        const fireMode = fireModeEl.value;
+        const rate = fireMode === 'auto' ? 0.10 : 0.25;
+        if (now - lastFireTime < rate) return;
+        if ((entry.ammo ?? 30) <= 0) { statusEl.textContent = 'Empty — reload.'; return; }
+        lastFireTime = now;
+
+        entry.ammo = (entry.ammo ?? 30) - 1;
+        ammoReadout.value = `${entry.ammo} / ${entry.maxAmmo ?? 30}`;
+
+        const muzzle = getMuzzleWorld(entry);
+        const dir = getForwardDirection(entry);
+        if (muzzle && dir) spawnProjectile(muzzle, dir);
+
+        applyRecoil(entry);
+        entry.ctrl.triggerAction('shoot_gun', { returnTo: 'aim_gun' });
+
+        crosshairEl.classList.add('fire');
+        setTimeout(() => crosshairEl.classList.remove('fire'), 100);
+      }
+
+      function reloadWeapon(entry) {
+        if (!entry) return;
+        entry.ammo = entry.maxAmmo ?? 30;
+        ammoReadout.value = `${entry.ammo} / ${entry.maxAmmo ?? 30}`;
+        entry.ctrl.triggerAction('reload_gun', { returnTo: 'aim_gun' });
+      }
+
+      function updateShooting(dt) {
+        for (let i = projectiles.length - 1; i >= 0; i--) {
+          const p = projectiles[i];
+          const step = p.userData.velocity.clone().multiplyScalar(dt);
+          const nextPos = p.position.clone().add(step);
+          const dir = step.clone().normalize();
+          const dist = step.length();
+          const ray = new THREE.Raycaster(p.position, dir, 0, dist);
+          const hits = ray.intersectObjects(targets, true);
+          if (hits.length > 0) {
+            const hit = hits[0];
+            const owner = hit.object;
+            const targetRoot = owner.userData.isHead ? owner.parent : owner;
+            if (targetRoot.userData.health !== undefined) {
+              const dmg = owner.userData.isHead ? 50 : 25;
+              targetRoot.userData.health -= dmg;
+              const t = targetRoot.userData.health / targetRoot.userData.maxHealth;
+              const mat = targetRoot.material;
+              if (mat && mat.color) mat.color.setRGB(0.8 * t + 0.2, 0.27 * t + 0.1, 0.27 * t + 0.1);
+              hitCount++;
+              hitCounterEl.textContent = `Hits: ${hitCount}`;
+              crosshairEl.classList.add('hit');
+              setTimeout(() => crosshairEl.classList.remove('hit'), 120);
+              if (targetRoot.userData.health <= 0) {
+                scene.remove(targetRoot);
+                const idx = targets.indexOf(targetRoot);
+                if (idx >= 0) targets.splice(idx, 1);
+              }
+            }
+            scene.remove(p); projectiles.splice(i, 1);
+            continue;
+          }
+          p.position.copy(nextPos);
+          p.userData.lifetime -= dt;
+          if (p.userData.lifetime <= 0) {
+            scene.remove(p); projectiles.splice(i, 1);
+          }
+        }
+        for (const t of targets) {
+          if (t.userData.health < t.userData.maxHealth && Math.random() < 0.005) {
+            t.userData.health = Math.min(t.userData.maxHealth, t.userData.health + 1);
+          }
+        }
+      }
+
+      // === MODEL REGISTRATION ===
+      function applyEntryTransform(entry) {
+        const { layerGroup, transform } = entry;
+        layerGroup.position.set(transform.posX, transform.posY, transform.posZ);
+        layerGroup.rotation.set(THREE.MathUtils.degToRad(transform.rotXDeg), THREE.MathUtils.degToRad(transform.rotYDeg), THREE.MathUtils.degToRad(transform.rotZDeg));
+        layerGroup.scale.setScalar(Math.max(0.0001, Math.abs(transform.scale)));
+        layerGroup.visible = transform.visible;
+      }
+
+      function getRoleForNodeName(entry, nodeName) {
+        if (!entry || !nodeName) return '';
+        const found = Object.entries(entry.roleMap).find(([, bName]) => bName === nodeName);
+        return found ? found[0] : '';
+      }
+
+      // === PRESETS MAP — override phased defaults with phase start pose ===
+      function clonePresetsMap(sourcePresets) {
+        const out = {};
+        for (const [k, v] of Object.entries(DEFAULT_ACTION_PRESETS)) {
+          out[k] = { ...v, ...(sourcePresets?.[k] || {}) };
+        }
+        // For phased actions, use phase's start pose as the base (unless already saved)
+        for (const phasedName of Object.keys(PHASED_ACTIONS)) {
+          if (!sourcePresets || !(phasedName in sourcePresets)) {
+            out[phasedName] = { ...DEFAULT_JOINT_BEND, ...PHASED_ACTIONS[phasedName].phases[0].bend };
+          }
+        }
+        return out;
+      }
+
+      function registerModelFromBuffer(arrayBuffer, fileName, savedConfig = null) {
+        return new Promise((resolve, reject) => {
+          loader.parse(arrayBuffer, '', (gltf) => {
+            const id = `layer_${nextId++}`;
+            const safeName = (fileName || id).replace(/\.[^.]+$/, '').replace(/[^a-zA-Z0-9_-]/g, '_');
+            const layerGroup = new THREE.Group();
+            layerGroup.name = `LAYER_${safeName}`;
+            const importedScene = gltf.scene;
+            if (!importedScene.name) importedScene.name = safeName;
+            const targetRigRoot = resolveTargetRigRoot(importedScene);
+            layerGroup.add(importedScene);
+            combinedExportRoot.add(layerGroup);
+
+            const importedClips = Array.isArray(gltf.animations) ? gltf.animations : [];
+            const defaultClipName = importedClips[0]?.name || '';
+            const defaultOffsetX = entries.length * 1.35;
+            const transform = {
+              posX: savedConfig?.transform?.posX ?? defaultOffsetX,
+              posY: savedConfig?.transform?.posY ?? 0,
+              posZ: savedConfig?.transform?.posZ ?? 0,
+              rotXDeg: savedConfig?.transform?.rotXDeg ?? 0,
+              rotYDeg: savedConfig?.transform?.rotYDeg ?? 0,
+              rotZDeg: savedConfig?.transform?.rotZDeg ?? 0,
+              scale: Math.max(0.001, Math.abs(savedConfig?.transform?.scale ?? 1)),
+              visible: savedConfig?.transform?.visible ?? true,
+            };
+
+            const action = savedConfig?.anim?.action ?? 'combat_guard';
+            const animConfig = {
+              action,
+              clipSource: savedConfig?.anim?.clipSource ?? (importedClips.length > 0 ? 'imported' : 'procedural'),
+              importedClipName: savedConfig?.anim?.importedClipName ?? defaultClipName,
+              playing: savedConfig?.anim?.playing ?? true,
+              speed: savedConfig?.anim?.speed ?? 1.0,
+              intensity: savedConfig?.anim?.intensity ?? 1.0,
+              clipDuration: savedConfig?.anim?.clipDuration ?? (importedClips[0]?.duration || 1.6),
+            };
+
+            const actionSpeeds      = { ...(savedConfig?.actionSpeeds      || {}) };
+            const actionIntensities = { ...(savedConfig?.actionIntensities || {}) };
+            const actionDurations   = { ...(savedConfig?.actionDurations   || {}) };
+            if (!(action in actionSpeeds))      actionSpeeds[action]      = animConfig.speed;
+            if (!(action in actionIntensities)) actionIntensities[action] = animConfig.intensity;
+            if (!(action in actionDurations))   actionDurations[action]   = animConfig.clipDuration;
+
+            const fingerConfig = { ...DEFAULT_FINGER_AXIS, ...(savedConfig?.fingerConfig || {}) };
+            const actionPresets = clonePresetsMap(savedConfig?.actionPresets);
+            const currentBend = { ...DEFAULT_JOINT_BEND, ...(actionPresets[action] || {}), ...(savedConfig?.currentBend || {}) };
+            const roleMap = { ...autoDetectRoleMap(importedScene), ...(savedConfig?.roleMap || {}) };
+
+            const entry = {
+              id, fileName: fileName || `${safeName}.glb`, safeName, arrayBuffer,
+              layerGroup, importedScene, targetRigRoot, importedClips, transform, animConfig,
+              fingerConfig, actionPresets, currentBend, roleMap, animTime: 0, ctrl: null,
+              pendingReturn: null, recoil: 0, ammo: 30, maxAmmo: 30,
+              weaponMesh: null, weaponHandBone: null,
+              actionSpeeds, actionIntensities, actionDurations,
+              baseClipDuration: animConfig.clipDuration,
+            };
+
+            entry.ctrl = createCharacterController(entry);
+            selectedNode = entry.ctrl.allBones[0] || targetRigRoot;
+            selectedMesh = entry.ctrl.meshes[0] || null;
+            applyEntryTransform(entry);
+            entries.push(entry);
+            setActiveEntry(entry);
+            resolve(entry);
+          }, (err) => reject(err));
+        });
+      }
+
+      function cloneActiveAsVariant() {
+        if (!activeEntry) { statusEl.textContent = 'Upload a model first.'; return; }
+        const clonedScene = SkeletonUtils.clone(activeEntry.importedScene);
+        const variantIndex = entries.length + 1;
+        const variantName = `${activeEntry.safeName}_variant_${variantIndex}`;
+        const layerGroup = new THREE.Group();
+        layerGroup.name = `LAYER_${variantName}`;
+        clonedScene.name = variantName;
+        layerGroup.add(clonedScene);
+        combinedExportRoot.add(layerGroup);
+        clonedScene.traverse((obj) => {
+          if (obj.isMesh && obj.material) {
+            obj.material = Array.isArray(obj.material) ? obj.material.map((m) => m.clone()) : obj.material.clone();
+          }
+        });
+        const entry = {
+          id: `layer_${nextId++}`, fileName: `${variantName}.glb`, safeName: variantName,
+          arrayBuffer: activeEntry.arrayBuffer, layerGroup, importedScene: clonedScene,
+          targetRigRoot: resolveTargetRigRoot(clonedScene), importedClips: activeEntry.importedClips,
+          transform: { ...activeEntry.transform, posX: activeEntry.transform.posX + 1.35, scale: Number((activeEntry.transform.scale * 1.15).toFixed(2)) },
+          animConfig: { ...activeEntry.animConfig, clipSource: 'procedural' },
+          fingerConfig: { ...activeEntry.fingerConfig },
+          actionPresets: clonePresetsMap(activeEntry.actionPresets),
+          currentBend: { ...activeEntry.currentBend },
+          roleMap: { ...activeEntry.roleMap },
+          animTime: 0, ctrl: null, pendingReturn: null, recoil: 0,
+          ammo: 30, maxAmmo: 30, weaponMesh: null, weaponHandBone: null,
+          actionSpeeds:      { ...activeEntry.actionSpeeds },
+          actionIntensities: { ...activeEntry.actionIntensities },
+          actionDurations:   { ...activeEntry.actionDurations },
+          baseClipDuration: activeEntry.baseClipDuration,
+        };
+        entry.ctrl = createCharacterController(entry);
+        selectedNode = entry.ctrl.allBones[0] || clonedScene;
+        selectedMesh = entry.ctrl.meshes[0] || null;
+        applyEntryTransform(entry);
+        entries.push(entry);
+        setActiveEntry(entry);
+        statusEl.textContent = `Cloned ${variantName}.`;
+      }
+
+      function setActiveEntry(entry) {
+        activeEntry = entry;
+        if (entry && entry.ctrl) {
+          if (!selectedNode || !entry.ctrl.allNodes.includes(selectedNode)) {
+            selectedNode = entry.ctrl.allBones[0] || entry.targetRigRoot;
+          }
+          if (!selectedMesh || !entry.ctrl.meshes.includes(selectedMesh)) {
+            selectedMesh = entry.ctrl.meshes[0] || null;
+          }
+        }
+        syncActionButtons();
+        syncInspectorFromEntry();
+        renderAllLists();
+        updateStatusSummary();
+        updateTimelineUI();
+      }
+
+      function removeEntry(entry) {
+        const idx = entries.indexOf(entry);
+        if (idx === -1) return;
+        combinedExportRoot.remove(entry.layerGroup);
+        entries.splice(idx, 1);
+        if (activeEntry === entry) {
+          setActiveEntry(entries[entries.length - 1] || null);
+        } else {
+          renderAllLists();
+          updateStatusSummary();
+        }
+      }
+
+      function updateStatusSummary() {
+        if (!activeEntry) {
+          statusEl.textContent = 'No .glb loaded. Click "Upload .GLB(s)".';
+          return;
+        }
+        const mappedCount = Object.keys(activeEntry.roleMap).length;
+        const clipInfo = activeEntry.animConfig.clipSource === 'imported'
+          ? `GLB:${activeEntry.animConfig.importedClipName || 'none'}`
+          : `Act:${activeEntry.animConfig.action}${PHASED_ACTIONS[activeEntry.animConfig.action] ? ' ⚡' : ''} @${activeEntry.animConfig.speed.toFixed(2)}x`;
+        statusEl.textContent = `Active: ${activeEntry.fileName} | ${clipInfo} | Axis: ${activeEntry.fingerConfig.fingerAxis.toUpperCase()} | Roles: ${mappedCount}/${SEMANTIC_ROLES.length}`;
+      }
+
+      function syncActionButtons() {
+        const currentAction = activeEntry?.animConfig?.action || 'bend';
+        document.querySelectorAll('.action-btn').forEach((btn) => {
+          btn.classList.toggle('active', btn.dataset.action === currentAction);
+          btn.classList.toggle('phased', !!PHASED_ACTIONS[btn.dataset.action]);
+        });
+      }
+
+      function renderModelList() {
+        modelListEl.innerHTML = '';
+        for (const entry of entries) {
+          const row = document.createElement('div');
+          row.className = `list-row${entry === activeEntry ? ' active' : ''}`;
+          const label = document.createElement('span');
+          const modeLabel = entry.animConfig.clipSource === 'imported' ? entry.animConfig.importedClipName || 'clip' : entry.animConfig.action;
+          label.textContent = `${entry.fileName} (${modeLabel}, x${entry.transform.scale})`;
+          label.onclick = () => setActiveEntry(entry);
+          const delBtn = document.createElement('button');
+          delBtn.textContent = 'Remove';
+          delBtn.onclick = (e) => { e.stopPropagation(); removeEntry(entry); };
+          row.appendChild(label); row.appendChild(delBtn);
+          modelListEl.appendChild(row);
+        }
+      }
+
+      function renderNodeTree() {
+        nodeTreeEl.innerHTML = '';
+        if (!activeEntry || !activeEntry.ctrl) return;
+        const kind = filterKindEl.value;
+        const q = (nodeSearchEl.value || '').trim().toLowerCase();
+        const sourceList = kind === 'bones' ? activeEntry.ctrl.allBones : activeEntry.ctrl.allNodes;
+        const filtered = sourceList.filter((n) => {
+          const label = (n.name || n.type).toLowerCase();
+          const role = getRoleForNodeName(activeEntry, n.name).toLowerCase();
+          return !q || label.includes(q) || role.includes(q);
+        });
+        for (const node of filtered.slice(0, 150)) {
+          const row = document.createElement('div');
+          row.className = `list-row${node === selectedNode ? ' active' : ''}`;
+          const role = getRoleForNodeName(activeEntry, node.name);
+          const tagHtml = role ? `<span class="role-tag">[${role}]</span>` : '';
+          const kindBadge = node.isBone ? 'Bone' : node.isMesh ? 'Mesh' : 'Group';
+          const span = document.createElement('span');
+          span.innerHTML = `${kindBadge}: <strong>${node.name || '(unnamed)'}</strong>${tagHtml}`;
+          span.onclick = () => {
+            selectedNode = node;
+            if (role) roleSelectEl.value = role;
+            roleReadoutEl.textContent = `Selected ${kindBadge} "${node.name || node.uuid}"${role ? ` -> role "${role}"` : ''}.`;
+            renderNodeTree();
+          };
+          row.appendChild(span);
+          nodeTreeEl.appendChild(row);
+        }
+      }
+
+      function renderOutfitList() {
+        outfitListEl.innerHTML = '';
+        if (!activeEntry || !activeEntry.ctrl) return;
+        for (const mesh of activeEntry.ctrl.meshes) {
+          const row = document.createElement('div');
+          row.className = `list-row${mesh === selectedMesh ? ' active' : ''}`;
+          const span = document.createElement('span');
+          span.textContent = `${mesh.visible ? '[ON]' : '[OFF]'} ${mesh.name || mesh.uuid}`;
+          span.onclick = () => { selectedMesh = mesh; renderOutfitList(); };
+          const toggleBtn = document.createElement('button');
+          toggleBtn.style.color = '#93c5fd';
+          toggleBtn.style.borderColor = 'rgba(147, 197, 253, 0.35)';
+          toggleBtn.textContent = mesh.visible ? 'Hide' : 'Show';
+          toggleBtn.onclick = (e) => { e.stopPropagation(); mesh.visible = !mesh.visible; renderOutfitList(); };
+          row.appendChild(span); row.appendChild(toggleBtn);
+          outfitListEl.appendChild(row);
+        }
+      }
+
+      function renderAllLists() { renderModelList(); renderNodeTree(); renderOutfitList(); }
+
+      // === PER-ACTION STATE ===
+      function saveActionState(entry, actionName) {
+        if (!entry || !actionName) return;
+        if (!entry.actionSpeeds)      entry.actionSpeeds = {};
+        if (!entry.actionIntensities) entry.actionIntensities = {};
+        if (!entry.actionDurations)   entry.actionDurations = {};
+        entry.actionSpeeds[actionName]      = entry.animConfig.speed;
+        entry.actionIntensities[actionName] = entry.animConfig.intensity;
+        entry.actionDurations[actionName]   = entry.animConfig.clipDuration;
+        if (!entry.actionPresets[actionName]) entry.actionPresets[actionName] = {};
+        Object.assign(entry.actionPresets[actionName], entry.currentBend);
+      }
+
+      function loadActionState(entry, actionName) {
+        if (!entry || !actionName) return;
+        entry.animConfig.speed        = entry.actionSpeeds[actionName]      ?? 1.0;
+        entry.animConfig.intensity    = entry.actionIntensities[actionName] ?? 1.0;
+        entry.animConfig.clipDuration = entry.actionDurations[actionName]   ?? entry.baseClipDuration ?? 1.6;
+        entry.currentBend = { ...DEFAULT_JOINT_BEND, ...(entry.actionPresets[actionName] || {}) };
+      }
+
+      function selectAction(actionName) {
+        if (!activeEntry) return;
+        const prevAction = activeEntry.animConfig.action;
+        saveActionState(activeEntry, prevAction);
+
+        activeEntry.animConfig.action     = actionName;
+        activeEntry.animConfig.clipSource = 'procedural';
+        activeEntry.animTime              = 0;
+        activeEntry.pendingReturn         = null;
+
+        loadActionState(activeEntry, actionName);
+
+        activeEntry.ctrl?.syncImportedClipPlayback?.();
+        syncActionButtons();
+        syncInspectorFromEntry();
+        renderModelList();
+        updateStatusSummary();
+        updateTimelineUI();
+
+        if (PHASED_ACTIONS[actionName]) {
+          roleReadoutEl.textContent = `"${actionName}" ⚡ — edits are layered on top of the phase animation. The animation keeps playing.`;
+        } else {
+          roleReadoutEl.textContent = `Editing "${actionName}" — speed, bends & duration are saved per-action.`;
+        }
+      }
+
+      // === UI WIRING ===
+      document.querySelectorAll('.hand-preset-btn').forEach((btn) => {
+        btn.onclick = () => {
+          if (!activeEntry) return;
+          const presetKey = btn.dataset.handPreset;
+          const presetData = HAND_STATE_PRESETS[presetKey];
+          if (!presetData) return;
+
+          activeEntry.animConfig.clipSource = 'procedural';
+          Object.assign(activeEntry.currentBend, presetData);
+
+          if (!activeEntry.actionPresets[activeEntry.animConfig.action]) {
+            activeEntry.actionPresets[activeEntry.animConfig.action] = {};
+          }
+          Object.assign(activeEntry.actionPresets[activeEntry.animConfig.action], presetData);
+
+          activeEntry.ctrl?.syncImportedClipPlayback?.();
+          syncInspectorFromEntry();
+          syncActionButtons();
+          roleReadoutEl.textContent = `Applied "${presetKey}" to "${activeEntry.animConfig.action}" (layered on top of animation).`;
+        };
+      });
+
+      document.getElementById('btn-save-action-pose').onclick = () => {
+        if (!activeEntry) return;
+        const act = activeEntry.animConfig.action;
+        activeEntry.actionPresets[act] = { ...activeEntry.currentBend };
+        roleReadoutEl.textContent = `Saved current bends to action "${act}".`;
+      };
+
+      document.getElementById('btn-reset-action-pose').onclick = () => {
+        if (!activeEntry) return;
+        const act = activeEntry.animConfig.action;
+        const defaultBase = PHASED_ACTIONS[act]
+          ? PHASED_ACTIONS[act].phases[0].bend
+          : (DEFAULT_ACTION_PRESETS[act] || DEFAULT_JOINT_BEND);
+        activeEntry.currentBend = { ...DEFAULT_JOINT_BEND, ...defaultBase };
+        activeEntry.actionPresets[act] = { ...activeEntry.currentBend };
+        if (PHASED_ACTIONS[act]) activeEntry.animTime = 0;
+        syncInspectorFromEntry();
+        syncActionButtons();
+        roleReadoutEl.textContent = PHASED_ACTIONS[act]
+          ? `Reset "${act}" base pose — phase animation plays normally now.`
+          : `Reset "${act}".`;
+      };
+
+      document.getElementById('btn-assign-role').onclick = () => {
+        if (!activeEntry || !selectedNode) return;
+        const role = roleSelectEl.value;
+        activeEntry.roleMap[role] = selectedNode.name;
+        roleReadoutEl.textContent = `Mapped "${selectedNode.name}" -> "${role}".`;
+        renderNodeTree(); updateStatusSummary();
+      };
+
+      document.getElementById('btn-clear-role').onclick = () => {
+        if (!activeEntry || !selectedNode) return;
+        for (const [role, mappedName] of Object.entries(activeEntry.roleMap)) {
+          if (mappedName === selectedNode.name) delete activeEntry.roleMap[role];
+        }
+        roleReadoutEl.textContent = `Cleared mapping for "${selectedNode.name}".`;
+        renderNodeTree(); updateStatusSummary();
+      };
+
+      filterKindEl.onchange = renderNodeTree;
+      nodeSearchEl.oninput = renderNodeTree;
+
+      document.querySelectorAll('.action-btn').forEach((btn) => {
+        btn.onclick = () => selectAction(btn.dataset.action);
+      });
+
+      // Timeline controls
+      btnPlayPause.onclick = () => {
+        if (!activeEntry) return;
+        activeEntry.animConfig.playing = !activeEntry.animConfig.playing;
+        btnPlayPause.textContent = activeEntry.animConfig.playing ? '⏸ Pause' : '▶ Play';
+      };
+      document.getElementById('btn-step-back').onclick = () => {
+        if (!activeEntry) return;
+        activeEntry.animConfig.playing = false;
+        btnPlayPause.textContent = '▶ Play';
+        activeEntry.animTime = Math.max(0, activeEntry.animTime - 1/30);
+        updateTimelineUI();
+      };
+      document.getElementById('btn-step-fwd').onclick = () => {
+        if (!activeEntry) return;
+        activeEntry.animConfig.playing = false;
+        btnPlayPause.textContent = '▶ Play';
+        activeEntry.animTime += 1/30;
+        updateTimelineUI();
+      };
+      document.getElementById('btn-restart').onclick = () => {
+        if (!activeEntry) return;
+        activeEntry.animTime = 0;
+        activeEntry.animConfig.playing = true;
+        btnPlayPause.textContent = '⏸ Pause';
+        updateTimelineUI();
+      };
+      timelineSlider.oninput = () => {
+        if (!activeEntry) return;
+        activeEntry.animConfig.playing = false;
+        btnPlayPause.textContent = '▶ Play';
+        const dur = getActiveDuration(activeEntry);
+        activeEntry.animTime = parseFloat(timelineSlider.value) * dur;
+        updateTimelineUI();
+      };
+
+      function getActiveDuration(entry) {
+        const phased = PHASED_ACTIONS[entry.animConfig.action];
+        if (phased) return phased.duration;
+        return entry.animConfig.clipDuration || 1.6;
+      }
+
+      function updateTimelineUI() {
+        if (!activeEntry) {
+          timelineReadout.textContent = '0.00s / 0.00s';
+          timelineSlider.value = 0;
+          return;
+        }
+        const dur = getActiveDuration(activeEntry);
+        const t = Math.min(activeEntry.animTime, dur);
+        const phased = PHASED_ACTIONS[activeEntry.animConfig.action];
+        if (phased && phased.loop) {
+          timelineSlider.value = ((t % dur) / dur).toFixed(4);
+        } else {
+          timelineSlider.value = Math.min(1, t / dur).toFixed(4);
+        }
+        const phase = phased ? getPhaseLabel(activeEntry, t, phased) : '';
+        timelineReadout.textContent = `${t.toFixed(2)}s / ${dur.toFixed(2)}s${phase ? ` | ${phase}` : ''}`;
+      }
+
+      function getPhaseLabel(entry, t, phased) {
+        const tNorm = phased.loop ? (t % phased.duration) / phased.duration : t / phased.duration;
+        const phases = phased.phases;
+        for (let i = 0; i < phases.length - 1; i++) {
+          if (tNorm >= phases[i].at && tNorm <= phases[i+1].at) {
+            const localT = (tNorm - phases[i].at) / Math.max(1e-6, phases[i+1].at - phases[i].at);
+            return `phase ${i+1}/${phases.length-1} (${(localT*100).toFixed(0)}%)`;
+          }
+        }
+        return '';
+      }
+
+      // Shooting controls
+      document.getElementById('btn-attach-weapon').onclick = () => {
+        if (!activeEntry) { statusEl.textContent = 'No active model.'; return; }
+        if (attachWeapon(activeEntry)) statusEl.textContent = 'Weapon attached to rightHand.';
+        else statusEl.textContent = 'Attach failed — check role mapping.';
+      };
+      document.getElementById('btn-detach-weapon').onclick = () => {
+        if (!activeEntry) return;
+        detachWeapon(activeEntry);
+        statusEl.textContent = 'Weapon detached.';
+      };
+      weaponColorEl.oninput = () => {
+        if (activeEntry?.weaponMesh) {
+          const bodyMat = activeEntry.weaponMesh.children[0]?.material;
+          if (bodyMat?.color) bodyMat.color.set(weaponColorEl.value);
+        }
+      };
+      document.getElementById('btn-fire').onclick = () => fireWeapon(activeEntry);
+      document.getElementById('btn-reload').onclick = () => reloadWeapon(activeEntry);
+      fireModeEl.onchange = () => {
+        if (fireModeEl.value === 'auto') {
+          if (!window._autoFireTimer) {
+            window._autoFireTimer = setInterval(() => {
+              if (fireModeEl.value === 'auto' && activeEntry?.weaponMesh) fireWeapon(activeEntry);
+            }, 100);
+          }
+        }
+      };
+      document.getElementById('btn-aim-toggle').onclick = () => {
+        if (!activeEntry) return;
+        if (activeEntry.animConfig.action === 'aim_gun') {
+          selectAction('hold_gun');
+        } else {
+          selectAction('aim_gun');
+        }
+      };
+      document.getElementById('btn-spawn-target').onclick = () => {
+        spawnTarget();
+        statusEl.textContent = `Target spawned (${targets.length} total).`;
+      };
+      document.getElementById('btn-clear-targets').onclick = () => {
+        clearTargets();
+        statusEl.textContent = 'Targets cleared.';
+      };
+
+      // Outfit
+      document.getElementById('btn-outfit-tint').onclick = () => {
+        if (!selectedMesh || !selectedMesh.material) return;
+        const color = new THREE.Color(outfitColorEl.value);
+        const mats = Array.isArray(selectedMesh.material) ? selectedMesh.material : [selectedMesh.material];
+        for (const m of mats) { if (m.color) m.color.copy(color); m.needsUpdate = true; }
+        statusEl.textContent = `Tinted "${selectedMesh.name || 'mesh'}".`;
+      };
+      document.getElementById('btn-outfit-tex').onclick = () => outfitTexInput.click();
+      outfitTexInput.onchange = async (e) => {
+        const file = e.target.files?.[0];
+        outfitTexInput.value = '';
+        if (!file || !selectedMesh || !selectedMesh.material) return;
+        const url = URL.createObjectURL(file);
+        const texLoader = new THREE.TextureLoader();
+        texLoader.load(url, (tex) => {
+          tex.colorSpace = THREE.SRGBColorSpace;
+          tex.flipY = false;
+          const mats = Array.isArray(selectedMesh.material) ? selectedMesh.material : [selectedMesh.material];
+          for (const m of mats) { m.map = tex; if (m.color) m.color.setHex(0xffffff); m.needsUpdate = true; }
+          URL.revokeObjectURL(url);
+          statusEl.textContent = `Applied texture "${file.name}".`;
+        });
+      };
+
+      // Raycasting for picking
+      const raycaster = new THREE.Raycaster();
+      const pointer = new THREE.Vector2();
+      let pointerDownPos = { x: 0, y: 0 };
+      canvas.addEventListener('pointerdown', (e) => { pointerDownPos = { x: e.clientX, y: e.clientY }; });
+      canvas.addEventListener('pointerup', (e) => {
+        const dist = Math.hypot(e.clientX - pointerDownPos.x, e.clientY - pointerDownPos.y);
+        if (dist > 4 || entries.length === 0) return;
+        const rect = canvas.getBoundingClientRect();
+        pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+        pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+        raycaster.setFromCamera(pointer, camera);
+        const hits = raycaster.intersectObjects(entries.map((en) => en.layerGroup), true);
+        if (hits.length === 0) return;
+        const hitObj = hits[0].object;
+        const ownerEntry = entries.find((en) => {
+          let cur = hitObj;
+          while (cur) { if (cur === en.layerGroup) return true; cur = cur.parent; }
+          return false;
+        });
+        if (ownerEntry) {
+          setActiveEntry(ownerEntry);
+          if (hitObj.isMesh) {
+            selectedMesh = hitObj;
+            if (hitObj.isSkinnedMesh && hitObj.skeleton?.bones?.length) {
+              selectedNode = hitObj.skeleton.bones[0];
+            } else {
+              selectedNode = hitObj;
+            }
+            const mappedRole = getRoleForNodeName(ownerEntry, selectedNode.name);
+            roleReadoutEl.textContent = `Picked "${hitObj.name || 'mesh'}" -> bone "${selectedNode.name || 'node'}"${mappedRole ? ` [${mappedRole}]` : ''}.`;
+            renderAllLists();
+          }
+        }
+      });
+
+      // === EXPORT ===
+      function downloadBinaryOrJson(result, baseName) {
+        const isBinary = result instanceof ArrayBuffer;
+        const blob = isBinary ? new Blob([result], { type: 'model/gltf-binary' }) : new Blob([JSON.stringify(result, null, 2)], { type: 'model/gltf+json' });
+        const ext = isBinary ? 'glb' : 'gltf';
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url; link.download = `${baseName}.${ext}`;
+        document.body.appendChild(link); link.click(); document.body.removeChild(link);
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+        return ext;
+      }
+
+      function exportAnimatedActiveGLB() {
+        if (!activeEntry || !activeEntry.ctrl) { statusEl.textContent = 'Select a model first.'; return; }
+        applyEntryTransform(activeEntry);
+        activeEntry.layerGroup.updateMatrixWorld(true);
+        const clip = activeEntry.ctrl.bakeActionClip(activeEntry.animConfig.action, activeEntry.animConfig.clipDuration, 30);
+        const clipLabel = activeEntry.animConfig.clipSource === 'imported' && clip?.name ? clip.name : activeEntry.animConfig.action;
+        const exporter = new GLTFExporter();
+        statusEl.textContent = `Exporting ${activeEntry.safeName}_${clipLabel}.glb...`;
+        const prevSceneBg = scene.background;
+        scene.background = null;
+        exporter.parse(activeEntry.layerGroup, (result) => {
+          const ext = downloadBinaryOrJson(result, `${activeEntry.safeName}_${clipLabel}`);
+          scene.background = prevSceneBg;
+          statusEl.textContent = `Exported ${activeEntry.safeName}_${clipLabel}.${ext}.`;
+        }, (err) => {
+          console.error(err);
+          scene.background = prevSceneBg;
+          statusEl.textContent = 'Export failed — check console.';
+        }, { binary: true, animations: clip ? [clip] : [] });
+      }
+
+      function exportAllActionsGLB() {
+        if (!activeEntry || !activeEntry.ctrl) { statusEl.textContent = 'Select a model first.'; return; }
+        applyEntryTransform(activeEntry);
+        activeEntry.layerGroup.updateMatrixWorld(true);
+        const clips = activeEntry.ctrl.bakeAllActions(activeEntry.animConfig.clipDuration, 30);
+        const exporter = new GLTFExporter();
+        statusEl.textContent = `Exporting ${clips.length} clips...`;
+        const prevSceneBg = scene.background;
+        scene.background = null;
+        exporter.parse(activeEntry.layerGroup, (result) => {
+          const ext = downloadBinaryOrJson(result, `${activeEntry.safeName}_all_actions`);
+          scene.background = prevSceneBg;
+          statusEl.textContent = `Exported ${activeEntry.safeName}_all_actions.${ext} (${clips.length} clips).`;
+        }, (err) => {
+          console.error(err);
+          scene.background = prevSceneBg;
+          statusEl.textContent = 'Export failed — check console.';
+        }, { binary: true, animations: clips });
+      }
+
+      // === PROJECT SAVE/LOAD ===
+      function arrayBufferToBase64(buffer) {
+        const bytes = new Uint8Array(buffer);
+        const chunkSize = 0x8000;
+        let binary = '';
+        for (let i = 0; i < bytes.length; i += chunkSize) {
+          binary += String.fromCharCode.apply(null, bytes.subarray(i, i + chunkSize));
+        }
+        return btoa(binary);
+      }
+      function base64ToArrayBuffer(base64) {
+        const binary = atob(base64);
+        const len = binary.length;
+        const bytes = new Uint8Array(len);
+        for (let i = 0; i < len; i++) bytes[i] = binary.charCodeAt(i);
+        return bytes.buffer;
+      }
+
+      function buildProjectPayload({ includeGlbBase64 = true } = {}) {
+        return {
+          version: 11, savedAt: new Date().toISOString(),
+          models: entries.map((e) => ({
+            fileName: e.fileName,
+            transform: { ...e.transform },
+            anim: { ...e.animConfig },
+            fingerConfig: { ...e.fingerConfig },
+            currentBend: { ...e.currentBend },
+            actionPresets: clonePresetsMap(e.actionPresets),
+            roleMap: { ...e.roleMap },
+            actionSpeeds:      { ...e.actionSpeeds      },
+            actionIntensities: { ...e.actionIntensities },
+            actionDurations:   { ...e.actionDurations   },
+            baseClipDuration: e.baseClipDuration,
+            glbBase64: includeGlbBase64 ? arrayBufferToBase64(e.arrayBuffer) : null,
+          })),
+        };
+      }
+
+      function saveSceneToLocalStorage() {
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(buildProjectPayload({ includeGlbBase64: true })));
+          statusEl.textContent = `Saved ${entries.length} model(s) to browser storage.`;
+        } catch (err) {
+          try {
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(buildProjectPayload({ includeGlbBase64: false })));
+            statusEl.textContent = 'GLB too large for localStorage; saved metadata only (use "Save .JSON" for full bundle).';
+          } catch (err2) {
+            console.error(err2);
+            statusEl.textContent = 'Local save failed — use "Save .JSON".';
+          }
+        }
+      }
+
+      async function loadProjectPayload(payload) {
+        if (!payload || !Array.isArray(payload.models)) return;
+        const missingGlb = [];
+        while (entries.length > 0) removeEntry(entries[0]);
+        for (const item of payload.models) {
+          if (!item.glbBase64) { missingGlb.push(item.fileName || 'model.glb'); continue; }
+          await registerModelFromBuffer(base64ToArrayBuffer(item.glbBase64), item.fileName || 'model.glb', item);
+        }
+        if (missingGlb.length > 0) statusEl.textContent = `Loaded metadata only; re-upload: ${missingGlb.join(', ')}.`;
+      }
+
+      async function loadSceneFromLocalStorage() {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) { statusEl.textContent = 'No saved scene found.'; return; }
+        try {
+          await loadProjectPayload(JSON.parse(raw));
+          if (entries.length > 0) statusEl.textContent = `Loaded ${entries.length} saved model(s).`;
+        } catch (err) { console.error(err); statusEl.textContent = 'Failed to load saved scene.'; }
+      }
+
+      function exportProjectJSON() {
+        const blob = new Blob([JSON.stringify(buildProjectPayload({ includeGlbBase64: true }), null, 2)], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url; link.download = 'combat_shooter_project.json';
+        document.body.appendChild(link); link.click(); document.body.removeChild(link);
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+        statusEl.textContent = 'Downloaded combat_shooter_project.json.';
+      }
+
+      // === GUI ===
+      const gui = new GUI({ title: 'Fingers, Joints & Transform' });
+      const inspectorState = {
+        clipSource: 'procedural', importedClipName: '', action: 'bend',
+        playing: true, speed: 1.0, intensity: 1.0, clipDuration: 1.6,
+        ...DEFAULT_FINGER_AXIS, ...DEFAULT_JOINT_BEND,
+        posX: 0, posY: 0, posZ: 0, rotXDeg: 0, rotYDeg: 0, rotZDeg: 0, scale: 1.0, visible: true,
+        saveBendToAction: () => document.getElementById('btn-save-action-pose').click(),
+        cloneVariant: () => cloneActiveAsVariant(),
+        exportActive: () => exportAnimatedActiveGLB(),
+        exportAll: () => exportAllActionsGLB(),
+      };
+      let importedClipController = null;
+      function rebuildImportedClipDropdown() {
+        if (importedClipController) { importedClipController.destroy(); importedClipController = null; }
+        const names = (activeEntry?.importedClips || []).map((c, idx) => c.name || `clip_${idx}`);
+        const options = names.length > 0 ? names : ['(none)'];
+        if (!inspectorState.importedClipName || !names.includes(inspectorState.importedClipName)) {
+          inspectorState.importedClipName = names[0] || '';
+        }
+        importedClipController = fAction.add(inspectorState, 'importedClipName', options)
+          .name('Imported Clip').onChange(() => {
+            if (!activeEntry) return;
+            activeEntry.animConfig.importedClipName = inspectorState.importedClipName === '(none)' ? '' : inspectorState.importedClipName;
+            activeEntry.ctrl?.syncImportedClipPlayback?.();
+            updateStatusSummary();
+          });
+      }
+      function syncInspectorFromEntry() {
+        if (!activeEntry) return;
+        Object.assign(inspectorState, activeEntry.animConfig, activeEntry.fingerConfig, activeEntry.currentBend, activeEntry.transform);
+        rebuildImportedClipDropdown();
+        gui.controllersRecursive().forEach((c) => c.updateDisplay());
+      }
+
+      function pushInspectorToEntry() {
+        if (!activeEntry) return;
+        const prevAction   = activeEntry.animConfig.action;
+        const prevSource   = activeEntry.animConfig.clipSource;
+        const prevClipName = activeEntry.animConfig.importedClipName;
+
+        for (const k of ['playing', 'speed', 'intensity', 'clipDuration']) {
+          if (k in inspectorState) activeEntry.animConfig[k] = inspectorState[k];
+        }
+
+        if (inspectorState.action !== prevAction) {
+          if (inspectorState.clipSource === 'procedural') {
+            selectAction(inspectorState.action);
+            return;
+          }
+          activeEntry.animConfig.action = inspectorState.action;
+          activeEntry.animTime = 0;
+          activeEntry.pendingReturn = null;
+          syncActionButtons();
+          updateStatusSummary();
+        }
+
+        if (inspectorState.clipSource !== prevSource) {
+          activeEntry.animConfig.clipSource = inspectorState.clipSource;
+          if (activeEntry.animConfig.clipSource === 'procedural') {
+            loadActionState(activeEntry, activeEntry.animConfig.action);
+          } else {
+            activeEntry.animConfig.importedClipName = inspectorState.importedClipName;
+          }
+          activeEntry.ctrl?.syncImportedClipPlayback?.();
+          syncInspectorFromEntry();
+          return;
+        }
+
+        if (inspectorState.importedClipName !== prevClipName) {
+          activeEntry.animConfig.importedClipName = inspectorState.importedClipName;
+          activeEntry.ctrl?.syncImportedClipPlayback?.();
+        }
+
+        // Auto-switch to procedural if bend edited while in imported mode
+        const bendKeys = Object.keys(DEFAULT_JOINT_BEND);
+        let bendEdited = false;
+        for (const k of bendKeys) {
+          if (!(k in inspectorState)) continue;
+          const oldVal = activeEntry.currentBend[k] ?? 0;
+          const newVal = inspectorState[k] ?? 0;
+          if (Math.abs(newVal - oldVal) > 0.0005) { bendEdited = true; break; }
+        }
+        if (bendEdited && activeEntry.animConfig.clipSource === 'imported') {
+          activeEntry.animConfig.clipSource = 'procedural';
+          activeEntry.ctrl?.syncImportedClipPlayback?.();
+          if (statusEl) statusEl.textContent = 'Switched to procedural mode to apply your bend edit.';
+        }
+
+        for (const k of Object.keys(DEFAULT_FINGER_AXIS)) {
+          activeEntry.fingerConfig[k] = inspectorState[k];
+        }
+
+        for (const k of bendKeys) {
+          if (k in inspectorState) activeEntry.currentBend[k] = inspectorState[k];
+        }
+
+        if (activeEntry.animConfig.clipSource === 'procedural') {
+          saveActionState(activeEntry, activeEntry.animConfig.action);
+        }
+
+        for (const k of Object.keys(activeEntry.transform)) {
+          activeEntry.transform[k] = inspectorState[k];
+        }
+        applyEntryTransform(activeEntry);
+
+        syncActionButtons();
+        renderModelList();
+        updateStatusSummary();
+      }
+
+      // === GUI FOLDERS ===
+      const fAction = gui.addFolder('Action & Export');
+      fAction.add(inspectorState, 'clipSource', ['procedural', 'imported']).name('Clip Source').onChange(pushInspectorToEntry);
+      fAction.add(inspectorState, 'action', [
+        'bend', 'jump', 'run', 'crouch_idle', 'slide', 'dodge_roll',
+        'pick_up_gun', 'hold_gun', 'hold_pistol', 'hold_rifle',
+        'aim_gun', 'shoot_gun', 'reload_gun', 'press_trigger',
+        'combat_guard', 'block_guard', 'jab', 'hook_punch', 'uppercut', 'punch',
+        'kick', 'front_kick', 'roundhouse_kick', 'knee_strike', 'elbow_strike',
+        'fold_hand', 'open', 'hold', 'death', 'rest',
+      ]).name('Action').onChange(pushInspectorToEntry);
+      fAction.add(inspectorState, 'saveBendToAction').name('Save Bend -> Action');
+      fAction.add(inspectorState, 'playing').name('Play').onChange(pushInspectorToEntry);
+      fAction.add(inspectorState, 'speed', 0.1, 3.0, 0.05).name('Speed (per-action)').onChange(pushInspectorToEntry);
+      fAction.add(inspectorState, 'intensity', 0.0, 1.5, 0.05).name('Run Pulse (per-action)').onChange(pushInspectorToEntry);
+      fAction.add(inspectorState, 'clipDuration', 0.4, 5.0, 0.1).name('Static Clip Length (per-action)').onChange(pushInspectorToEntry);
+      fAction.add(inspectorState, 'exportActive').name('Export Active Action .GLB');
+      fAction.add(inspectorState, 'exportAll').name('Export All Actions .GLB');
+
+      const fCalibrate = gui.addFolder('Finger Curl Axis & Joint Weights');
+      fCalibrate.add(inspectorState, 'fingerAxis', ['x', 'y', 'z']).name('Curl Axis').onChange(pushInspectorToEntry);
+      fCalibrate.add(inspectorState, 'fingerSign', { '+1 (Forward)': 1, '-1 (Reverse)': -1 }).name('Curl Direction').onChange(pushInspectorToEntry);
+      fCalibrate.add(inspectorState, 'joint1Weight', 0, 1.5, 0.05).name('Joint 1 (*1)').onChange(pushInspectorToEntry);
+      fCalibrate.add(inspectorState, 'joint2Weight', 0, 1.5, 0.05).name('Joint 2 (*2)').onChange(pushInspectorToEntry);
+      fCalibrate.add(inspectorState, 'joint3Weight', 0, 1.5, 0.05).name('Joint 3 (*3)').onChange(pushInspectorToEntry);
+      fCalibrate.add(inspectorState, 'joint4Weight', 0, 1.5, 0.05).name('Joint 4 (*4)').onChange(pushInspectorToEntry);
+
+      // ---- Torso / Spine / Head ----
+      const fTorso = gui.addFolder('Torso / Spine / Head');
+      const torsoKeys = [
+        'hipOffsetX', 'hipOffsetY', 'hipOffsetZ',
+        'pelvisPitch', 'pelvisYaw',
+        'spinePitch', 'spineYaw',
+        'spine1Pitch',
+        'spine2Pitch', 'spine2Yaw',
+        'neckPitch', 'headPitch',
+      ];
+      for (const key of torsoKeys) fTorso.add(inspectorState, key, -2.5, 2.5, 0.01).onChange(pushInspectorToEntry);
+      fTorso.add({ reset: () => {
+        for (const k of torsoKeys) inspectorState[k] = DEFAULT_JOINT_BEND[k];
+        pushInspectorToEntry(); syncInspectorFromEntry();
+      }}, 'reset').name('↺ Reset Torso');
+      fTorso.close();
+
+      // ---- Left Leg ----
+      const fLeftLeg = gui.addFolder('Left Leg');
+      const leftLegKeys = ['leftThighPitch', 'leftThighSpread', 'leftThighYaw', 'leftKneeBend', 'leftAnklePitch'];
+      for (const key of leftLegKeys) fLeftLeg.add(inspectorState, key, -2.5, 2.5, 0.01).onChange(pushInspectorToEntry);
+      fLeftLeg.add({ reset: () => {
+        for (const k of leftLegKeys) inspectorState[k] = DEFAULT_JOINT_BEND[k];
+        pushInspectorToEntry(); syncInspectorFromEntry();
+      }}, 'reset').name('↺ Reset Left Leg');
+      fLeftLeg.close();
+
+      // ---- Right Leg ----
+      const fRightLeg = gui.addFolder('Right Leg');
+      const rightLegKeys = ['rightThighPitch', 'rightThighSpread', 'rightThighYaw', 'rightKneeBend', 'rightAnklePitch'];
+      for (const key of rightLegKeys) fRightLeg.add(inspectorState, key, -2.5, 2.5, 0.01).onChange(pushInspectorToEntry);
+      fRightLeg.add({ reset: () => {
+        for (const k of rightLegKeys) inspectorState[k] = DEFAULT_JOINT_BEND[k];
+        pushInspectorToEntry(); syncInspectorFromEntry();
+      }}, 'reset').name('↺ Reset Right Leg');
+      fRightLeg.close();
+
+      // ---- Left Arm ----
+      const fLeftArm = gui.addFolder('Left Arm');
+      const leftArmKeys = ['leftShoulderPitch', 'leftShoulderSpread', 'leftShoulderYaw',
+                           'leftArmPitch', 'leftArmSpread', 'leftElbowBend', 'leftWristPitch'];
+      for (const key of leftArmKeys) fLeftArm.add(inspectorState, key, -2.5, 2.5, 0.01).onChange(pushInspectorToEntry);
+      fLeftArm.add({ reset: () => {
+        for (const k of leftArmKeys) inspectorState[k] = DEFAULT_JOINT_BEND[k];
+        pushInspectorToEntry(); syncInspectorFromEntry();
+      }}, 'reset').name('↺ Reset Left Arm');
+
+      // ---- Right Arm ----
+      const fRightArm = gui.addFolder('Right Arm');
+      const rightArmKeys = ['rightShoulderPitch', 'rightShoulderSpread', 'rightShoulderYaw',
+                            'rightArmPitch', 'rightArmSpread', 'rightElbowBend', 'rightWristPitch'];
+      for (const key of rightArmKeys) fRightArm.add(inspectorState, key, -2.5, 2.5, 0.01).onChange(pushInspectorToEntry);
+      fRightArm.add({ reset: () => {
+        for (const k of rightArmKeys) inspectorState[k] = DEFAULT_JOINT_BEND[k];
+        pushInspectorToEntry(); syncInspectorFromEntry();
+      }}, 'reset').name('↺ Reset Right Arm');
+
+      // ---- Left Hand (Fingers) ----
+      const fLeftHand = gui.addFolder('Left Hand (Fingers)');
+      const leftHandKeys = ['lThumbCurl', 'lIndexCurl', 'lMiddleCurl', 'lRingCurl', 'lPinkyCurl'];
+      for (const key of leftHandKeys) fLeftHand.add(inspectorState, key, -0.6, 1.4, 0.01).onChange(pushInspectorToEntry);
+      fLeftHand.add({ reset: () => {
+        for (const k of leftHandKeys) inspectorState[k] = DEFAULT_JOINT_BEND[k];
+        pushInspectorToEntry(); syncInspectorFromEntry();
+      }}, 'reset').name('↺ Reset Left Hand');
+
+      // ---- Right Hand (Fingers) ----
+      const fRightHand = gui.addFolder('Right Hand (Fingers)');
+      const rightHandKeys = ['rThumbCurl', 'rIndexCurl', 'rMiddleCurl', 'rRingCurl', 'rPinkyCurl'];
+      for (const key of rightHandKeys) fRightHand.add(inspectorState, key, -0.6, 1.4, 0.01).onChange(pushInspectorToEntry);
+      fRightHand.add({ reset: () => {
+        for (const k of rightHandKeys) inspectorState[k] = DEFAULT_JOINT_BEND[k];
+        pushInspectorToEntry(); syncInspectorFromEntry();
+      }}, 'reset').name('↺ Reset Right Hand');
+
+      // ---- Variant & Transform ----
+      const fVariant = gui.addFolder('Variant & Transform');
+      fVariant.add(inspectorState, 'cloneVariant').name('Clone Variant');
+      fVariant.add(inspectorState, 'scale', 0.001, 10.0, 0.001).onChange(pushInspectorToEntry);
+      fVariant.add(inspectorState, 'posX', -10, 10, 0.05).onChange(pushInspectorToEntry);
+      fVariant.add(inspectorState, 'posY', -5, 5, 0.05).onChange(pushInspectorToEntry);
+      fVariant.add(inspectorState, 'posZ', -10, 10, 0.05).onChange(pushInspectorToEntry);
+      fVariant.add(inspectorState, 'rotYDeg', -180, 180, 1).name('Yaw (deg)').onChange(pushInspectorToEntry);
+      fVariant.add(inspectorState, 'visible').onChange(pushInspectorToEntry);
+
+      // === TOP TOOLBAR ===
+      document.getElementById('btn-upload').onclick = () => glbInput.click();
+      document.getElementById('btn-clone-variant').onclick = cloneActiveAsVariant;
+      document.getElementById('btn-export-anim-glb').onclick = exportAnimatedActiveGLB;
+      document.getElementById('btn-export-all-clips').onclick = exportAllActionsGLB;
+      document.getElementById('btn-save-local').onclick = saveSceneToLocalStorage;
+      document.getElementById('btn-load-local').onclick = loadSceneFromLocalStorage;
+      document.getElementById('btn-export-proj').onclick = exportProjectJSON;
+      document.getElementById('btn-import-proj').onclick = () => projInput.click();
+
+      glbInput.onchange = async (e) => {
+        const files = Array.from(e.target.files || []);
+        glbInput.value = '';
+        for (const file of files) {
+          statusEl.textContent = `Loading ${file.name}...`;
+          const buf = await file.arrayBuffer();
+          await registerModelFromBuffer(buf, file.name);
+        }
+      };
+      projInput.onchange = async (e) => {
+        const file = e.target.files?.[0];
+        projInput.value = '';
+        if (!file) return;
+        try {
+          await loadProjectPayload(JSON.parse(await file.text()));
+          if (entries.length > 0) statusEl.textContent = `Loaded project from ${file.name}.`;
+        } catch (err) {
+          console.error(err);
+          statusEl.textContent = 'Invalid project .JSON.';
+        }
+      };
+
+      // === RESIZE + ANIMATION LOOP ===
+      window.addEventListener('resize', () => {
+        camera.aspect = window.innerWidth / window.innerHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(window.innerWidth, window.innerHeight);
+      });
+
+      let lastTime = performance.now();
+      function animate() {
+        requestAnimationFrame(animate);
+        const now = performance.now();
+        const dt = Math.min((now - lastTime) / 1000, 0.1);
+        lastTime = now;
+
+        try {
+          for (const e of entries) e.ctrl?.update(dt);
+          updateShooting(dt);
+          updateRecoil(activeEntry, dt);
+          updateTimelineUI();
+        } catch (err) {
+          console.error('Animation frame error:', err);
+        }
+
+        controls.update();
+        renderer.render(scene, camera);
+      }
+
+      statusEl.textContent = 'Ready — upload a .GLB to begin.';
+      animate();
+    </script>
+  </body>
+</html>

@@ -1,0 +1,281 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Cyberpunk Guy Walk Animation (Three.js + GSAP)</title>
+  <style>
+    body {
+      margin: 0;
+      overflow: hidden;
+      background: #1a1a2e;
+      font-family: system-ui, sans-serif;
+    }
+    #controls {
+      position: fixed;
+      top: 16px;
+      left: 16px;
+      z-index: 10;
+      display: flex;
+      gap: 8px;
+      background: rgba(0, 0, 0, 0.55);
+      padding: 10px 14px;
+      border-radius: 10px;
+      color: #fff;
+      align-items: center;
+    }
+    button {
+      background: #4ecca3;
+      color: #111;
+      border: none;
+      padding: 6px 14px;
+      border-radius: 6px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    button:hover {
+      background: #3dbb91;
+    }
+    label {
+      font-size: 13px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+  </style>
+
+  <!-- Import map for Three.js and addons -->
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+      }
+    }
+  </script>
+  <!-- GSAP CDN -->
+  <script src="https://cdn.jsdelivr.net/npm/gsap@3.12.5/dist/gsap.min.js"></script>
+</head>
+<body>
+  <div id="controls">
+    <button id="toggleBtn">Pause</button>
+    <label>
+      Speed
+      <input id="speedSlider" type="range" min="0.2" max="2.5" step="0.1" value="1" />
+    </label>
+  </div>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+    // --- 1. Scene, Camera, Renderer ---
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x1a1a2e);
+    scene.fog = new THREE.Fog(0x1a1a2e, 8, 25);
+
+    const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 100);
+    camera.position.set(2.5, 1.8, 3.8);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.shadowMap.enabled = true;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.0;
+    document.body.appendChild(renderer.domElement);
+
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.target.set(0, 0.9, 0);
+    controls.enableDamping = true;
+
+    // --- 2. Lights & Ground ---
+    const hemiLight = new THREE.HemisphereLight(0xffffff, 0x444466, 1.2);
+    scene.add(hemiLight);
+
+    const dirLight = new THREE.DirectionalLight(0xffffff, 2.0);
+    dirLight.position.set(4, 8, 5);
+    dirLight.castShadow = true;
+    dirLight.shadow.mapSize.set(1024, 1024);
+    scene.add(dirLight);
+
+    const floor = new THREE.Mesh(
+      new THREE.PlaneGeometry(40, 40),
+      new THREE.MeshStandardMaterial({ color: 0x252540, roughness: 0.9 })
+    );
+    floor.rotation.x = -Math.PI / 2;
+    floor.receiveShadow = true;
+    scene.add(floor);
+
+    const grid = new THREE.GridHelper(40, 40, 0x4ecca3, 0x333355);
+    scene.add(grid);
+
+    // --- 3. Load GLB Model & Build GSAP Walk Cycle ---
+    const MODEL_PATH = './rider.glb';
+    const loader = new GLTFLoader();
+    let walkTimeline = null;
+    let isPlaying = true;
+
+    loader.load(
+      MODEL_PATH,
+      (gltf) => {
+        const model = gltf.scene;
+        model.traverse((child) => {
+          if (child.isMesh) {
+            child.castShadow = true;
+            child.receiveShadow = true;
+            // Ensure proper transparency sorting for Wolf3D_Glasses (alphaMode: BLEND)
+            if (child.material && child.material.name === 'Wolf3D_Glasses') {
+              child.material.depthWrite = false;
+            }
+          }
+        });
+        scene.add(model);
+
+        // Map bones by exact names from rider.glb
+        const bones = {};
+        model.traverse((obj) => {
+          if (obj.isBone) bones[obj.name] = obj;
+        });
+
+        const getBone = (name) => bones[name] || null;
+
+        const hips = getBone('Hips_66');
+        const spine = getBone('Spine_55');
+        const spine1 = getBone('Spine1_54');
+        const spine2 = getBone('Spine2_53');
+        const neck = getBone('Neck_4');
+
+        const leftUpLeg = getBone('LeftUpLeg_60');
+        const leftLeg = getBone('LeftLeg_59');
+        const leftFoot = getBone('LeftFoot_58');
+
+        const rightUpLeg = getBone('RightUpLeg_65');
+        const rightLeg = getBone('RightLeg_64');
+        const rightFoot = getBone('RightFoot_63');
+
+        const leftArm = getBone('LeftArm_27');
+        const leftForeArm = getBone('LeftForeArm_26');
+        const rightArm = getBone('RightArm_51');
+        const rightForeArm = getBone('RightForeArm_50');
+
+        // Store initial rest pose rotations & hip height
+        const rest = {};
+        Object.keys(bones).forEach((name) => {
+          rest[name] = {
+            x: bones[name].rotation.x,
+            y: bones[name].rotation.y,
+            z: bones[name].rotation.z,
+          };
+        });
+        const baseHipY = hips ? hips.position.y : 1.0191902;
+
+        // Build looping procedural walk cycle with GSAP
+        const stepDur = 0.45; // seconds per half-stride
+        walkTimeline = gsap.timeline({ repeat: -1, defaults: { ease: 'sine.inOut', duration: stepDur } });
+
+        // Helper to animate a bone offset relative to its rest pose
+        const swing = (bone, name, dx = 0, dy = 0, dz = 0, pos = '<') => {
+          if (!bone) return;
+          walkTimeline.to(
+            bone.rotation,
+            { x: rest[name].x + dx, y: rest[name].y + dy, z: rest[name].z + dz },
+            pos
+          );
+        };
+
+        // --- Phase 1: Left Leg Forward / Right Leg Back ---
+        if (hips) {
+          walkTimeline.to(hips.position, { y: baseHipY + 0.035, duration: stepDur * 0.5, ease: 'sine.out' }, 0);
+          walkTimeline.to(hips.position, { y: baseHipY - 0.02, duration: stepDur * 0.5, ease: 'sine.in' }, stepDur * 0.5);
+          swing(hips, 'Hips_66', 0, 0.08, -0.04, 0);
+        }
+        swing(spine, 'Spine_55', 0.03, -0.04, 0.02, 0);
+        swing(spine1, 'Spine1_54', 0.02, -0.03, 0.01, 0);
+        swing(spine2, 'Spine2_53', 0.02, -0.04, 0.01, 0);
+        swing(neck, 'Neck_4', -0.03, 0.04, 0, 0);
+
+        swing(leftUpLeg, 'LeftUpLeg_60', -0.45, 0, 0, 0);
+        swing(leftLeg, 'LeftLeg_59', 0.12, 0, 0, 0);
+        swing(leftFoot, 'LeftFoot_58', -0.15, 0, 0, 0);
+
+        swing(rightUpLeg, 'RightUpLeg_65', 0.35, 0, 0, 0);
+        swing(rightLeg, 'RightLeg_64', 0.55, 0, 0, 0);
+        swing(rightFoot, 'RightFoot_63', 0.2, 0, 0, 0);
+
+        swing(leftArm, 'LeftArm_27', 0.35, 0, 0, 0);
+        swing(leftForeArm, 'LeftForeArm_26', -0.25, 0, 0, 0);
+        swing(rightArm, 'RightArm_51', -0.4, 0, 0, 0);
+        swing(rightForeArm, 'RightForeArm_50', -0.45, 0, 0, 0);
+
+        // --- Phase 2: Right Leg Forward / Left Leg Back ---
+        if (hips) {
+          walkTimeline.to(hips.position, { y: baseHipY + 0.035, duration: stepDur * 0.5, ease: 'sine.out' }, stepDur);
+          walkTimeline.to(hips.position, { y: baseHipY - 0.02, duration: stepDur * 0.5, ease: 'sine.in' }, stepDur * 1.5);
+          swing(hips, 'Hips_66', 0, -0.08, 0.04, stepDur);
+        }
+        swing(spine, 'Spine_55', 0.03, 0.04, -0.02, stepDur);
+        swing(spine1, 'Spine1_54', 0.02, 0.03, -0.01, stepDur);
+        swing(spine2, 'Spine2_53', 0.02, 0.04, -0.01, stepDur);
+        swing(neck, 'Neck_4', -0.03, -0.04, 0, stepDur);
+
+        swing(leftUpLeg, 'LeftUpLeg_60', 0.35, 0, 0, stepDur);
+        swing(leftLeg, 'LeftLeg_59', 0.55, 0, 0, stepDur);
+        swing(leftFoot, 'LeftFoot_58', 0.2, 0, 0, stepDur);
+
+        swing(rightUpLeg, 'RightUpLeg_65', -0.45, 0, 0, stepDur);
+        swing(rightLeg, 'RightLeg_64', 0.12, 0, 0, stepDur);
+        swing(rightFoot, 'RightFoot_63', -0.15, 0, 0, stepDur);
+
+        swing(leftArm, 'LeftArm_27', -0.4, 0, 0, stepDur);
+        swing(leftForeArm, 'LeftForeArm_26', -0.45, 0, 0, stepDur);
+        swing(rightArm, 'RightArm_51', 0.35, 0, 0, stepDur);
+        swing(rightForeArm, 'RightForeArm_50', -0.25, 0, 0, stepDur);
+
+        // Slide grid backward to create forward walking illusion
+        gsap.to(grid.position, {
+          z: -1,
+          duration: stepDur * 2,
+          repeat: -1,
+          ease: 'none',
+        });
+      },
+      undefined,
+      (error) => {
+        console.error(`Failed to load ${MODEL_PATH}:`, error);
+      }
+    );
+
+    // --- 4. UI Controls ---
+    const toggleBtn = document.getElementById('toggleBtn');
+    const speedSlider = document.getElementById('speedSlider');
+
+    toggleBtn.addEventListener('click', () => {
+      if (!walkTimeline) return;
+      isPlaying = !isPlaying;
+      walkTimeline.paused(!isPlaying);
+      toggleBtn.textContent = isPlaying ? 'Pause' : 'Play';
+    });
+
+    speedSlider.addEventListener('input', (e) => {
+      if (!walkTimeline) return;
+      walkTimeline.timeScale(parseFloat(e.target.value));
+    });
+
+    // --- 5. Resize & Render Loop ---
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    function animate() {
+      requestAnimationFrame(animate);
+      controls.update();
+      renderer.render(scene, camera);
+    }
+    animate();
+  </script>
+</body>
+</html>
